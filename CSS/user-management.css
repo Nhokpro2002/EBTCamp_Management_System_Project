@@ -1,0 +1,245 @@
+/* ==========================================================
+    QUẢN LÝ NGƯỜI DÙNG (user-management.html) — dùng chung layout với order.css
+========================================================== */
+
+.um-state {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 48px 24px;
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 16px;
+    background: #fff;
+    color: #475569;
+}
+
+.um-state[hidden],
+#umWorkspace[hidden] {
+    display: none;
+}
+
+.um-denied {
+    flex-direction: column;
+    text-align: center;
+}
+
+.um-denied > i {
+    color: #dc2626;
+    font-size: 48px;
+}
+
+.um-denied h3 {
+    margin: 0;
+    color: #0f172a;
+    font-size: 20px;
+}
+
+.um-denied p {
+    margin: 0 0 6px;
+}
+
+/* ---------- Bảng ---------- */
+.um-table tbody tr.um-row {
+    cursor: pointer;
+}
+
+.um-table tbody tr.um-row:hover > td {
+    background: #f1f5ff;
+}
+
+.um-table tbody tr.um-row:focus-visible {
+    outline: 2px solid var(--primary, #2563eb);
+    outline-offset: -2px;
+}
+
+.um-user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 170px;
+}
+
+.um-avatar {
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 50%;
+    background: #f8fafc;
+    object-fit: cover;
+}
+
+.um-user-name {
+    color: #0f172a;
+    font-weight: 600;
+}
+
+.um-me {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: #dbeafe;
+    color: #1d4ed8;
+    font-size: 10.5px;
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+.um-role-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-width: 260px;
+}
+
+.um-role-chip {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #334155;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.um-role-chip.is-leader {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.um-role-chip.is-empty {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.um-edit-btn {
+    white-space: nowrap;
+}
+
+/* ---------- Modal ---------- */
+.um-profile-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 16px;
+}
+
+.um-profile-head h5 {
+    margin: 0 0 6px;
+    color: #0f172a;
+    font-weight: 700;
+}
+
+.um-profile-avatar {
+    flex: 0 0 64px;
+    width: 64px;
+    height: 64px;
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 50%;
+    background: #f8fafc;
+    object-fit: cover;
+}
+
+.um-info-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 20px;
+    margin: 0;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+.um-info-list dt {
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.um-info-list dd {
+    margin: 0;
+    color: #0f172a;
+    font-size: 14px;
+    word-break: break-word;
+}
+
+.um-role-section {
+    margin-top: 18px;
+}
+
+.um-role-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    color: #0f172a;
+    font-weight: 700;
+}
+
+.um-role-hint {
+    margin-bottom: 10px;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.um-role-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.um-role-option {
+    margin: 0;
+    cursor: pointer;
+}
+
+.um-role-option input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.um-role-option span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 999px;
+    background: #fff;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background .15s, border-color .15s, color .15s;
+}
+
+.um-role-option span i {
+    display: none;
+}
+
+.um-role-option:hover span {
+    border-color: #93c5fd;
+}
+
+.um-role-option input:checked + span {
+    border-color: var(--primary, #2563eb);
+    background: var(--primary, #2563eb);
+    color: #fff;
+}
+
+.um-role-option input:checked + span i {
+    display: inline;
+}
+
+.um-role-option input:focus-visible + span {
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .25);
+}
+
+@media (max-width: 576px) {
+    .um-info-list {
+        grid-template-columns: 1fr;
+    }
+}

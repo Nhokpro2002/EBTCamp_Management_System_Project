@@ -183,7 +183,7 @@ body {
 .content,
 .modal,
 .selection-bar {
-    font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: "Times New Roman", Times, serif;
 }
 
 main.content {
@@ -506,6 +506,58 @@ main.content {
     height: 36px;
     border-radius: 8px;
     font-size: 16px;
+}
+
+/* Ô ảnh bấm được để tải ảnh lên */
+.thumb-upload {
+    margin: 0;
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.thumb-upload:hover {
+    border-color: #93c5fd;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
+.thumb-upload-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 23, 42, 0.45);
+    color: #fff;
+    font-size: 14px;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+.thumb-upload:hover .thumb-upload-overlay,
+.thumb-upload:focus-within .thumb-upload-overlay {
+    opacity: 1;
+}
+
+.thumb-upload.is-uploading {
+    pointer-events: none;
+}
+
+.thumb-upload.is-uploading .thumb-upload-overlay {
+    opacity: 1;
+}
+
+.thumb-upload.is-uploading .thumb-upload-overlay i {
+    display: inline-block;
+    animation: thumb-spin 0.8s linear infinite;
+}
+
+.thumb-upload.is-uploading .thumb-upload-overlay i::before {
+    content: "\f130"; /* bi-arrow-repeat */
+}
+
+@keyframes thumb-spin {
+    to { transform: rotate(360deg); }
 }
 
 .inventory-table .product-name {
@@ -1405,4 +1457,195 @@ main.content {
     .stat-grid {
         grid-template-columns: 1fr;
     }
+}
+
+/* ==========================================================
+   NÚT "XEM CHI TIẾT" + POPUP CHI TIẾT VẬT TƯ
+========================================================== */
+.btn-view-detail {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 38px;
+    padding: 0 16px;
+    border: none;
+    border-radius: 10px;
+    background: #2563eb;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.btn-view-detail:hover,
+.btn-view-detail:focus-visible {
+    background: #1d4ed8;
+    color: #fff;
+}
+
+.btn-view-detail[hidden] {
+    display: none;
+}
+
+.item-popup {
+    display: grid;
+    gap: 14px;
+    text-align: left;
+}
+
+.item-popup-image {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 200px;
+    max-height: 340px;
+    overflow: hidden;
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+.item-popup-image img {
+    display: block;
+    max-width: 100%;
+    max-height: 340px;
+    object-fit: contain;
+}
+
+.item-popup-noimage {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    color: #94a3b8;
+    font-size: 13px;
+}
+
+.item-popup-noimage i {
+    font-size: 40px;
+}
+
+/* Có ảnh thì ẩn chữ "Chưa có ảnh"; ảnh lỗi thì hiện lại */
+.item-popup-image a + .item-popup-noimage,
+.item-popup-image.is-broken a {
+    display: none;
+}
+
+.item-popup-image.is-broken .item-popup-noimage {
+    display: grid;
+}
+
+.item-popup-info {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 7px 16px;
+    margin: 0;
+    font-size: 14px;
+}
+
+.item-popup-info dt {
+    color: #64748b;
+    font-weight: 600;
+}
+
+.item-popup-info dd {
+    margin: 0;
+    color: #0f172a;
+    word-break: break-word;
+}
+
+.item-popup-info .stock-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* Popup chi tiết: lịch sử mua theo tháng */
+.item-purchase {
+    padding-top: 12px;
+    border-top: 1px solid var(--border, #e2e8f0);
+}
+
+.item-purchase-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    color: #0f172a;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.item-purchase-body {
+    color: #475569;
+    font-size: 13px;
+}
+
+.item-purchase-summary {
+    margin-bottom: 8px;
+}
+
+.item-purchase-error {
+    color: #b91c1c;
+}
+
+.item-purchase-table-wrap {
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 10px;
+}
+
+.item-purchase-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.item-purchase-table th {
+    position: sticky;
+    top: 0;
+    padding: 7px 10px;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.item-purchase-table td {
+    padding: 7px 10px;
+    border-top: 1px solid #f1f5f9;
+    color: #0f172a;
+}
+
+.item-purchase-month {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #dbeafe;
+    color: #1d4ed8;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* Chỉ xem: ô stock / packing unit không sửa được */
+.inventory-table .stock-edit.is-readonly,
+.inventory-table .stock-edit.is-readonly:hover {
+    border-color: transparent;
+    cursor: default;
+}
+
+.inventory-table .is-readonly .stock-input,
+.inventory-table .packing-unit-input[readonly],
+.inventory-table .packing-unit-input[readonly]:hover {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    cursor: default;
+}
+
+/* Nhập kho từ Excel bị khóa (chỉ xem) */
+.import-dropzone.is-disabled {
+    opacity: .55;
+    cursor: not-allowed;
+    pointer-events: none;
 }

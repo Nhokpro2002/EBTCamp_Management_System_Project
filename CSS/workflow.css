@@ -10,11 +10,9 @@ body {
     margin: 0;
     background: #f5f7fb;
     font-family:
-        "Segoe UI",
-        Tahoma,
-        Geneva,
-        Verdana,
-        sans-serif;
+        "Times New Roman",
+        Times,
+        serif;
 
     color: #1f2937;
     overflow-x: hidden;
@@ -721,7 +719,7 @@ body {
     background: #fff;
     box-shadow: 0 10px 28px rgba(15, 23, 42, .16);
     color: #334155;
-    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    font-family: "Times New Roman", Times, serif;
     font-size: 13px;
     line-height: 1.45;
     white-space: normal;
@@ -2132,4 +2130,22 @@ tr.is-overdue-task {
     .issue-bulk-bar {
         transition: none;
     }
+}
+
+/* Font Times New Roman cho biểu đồ Gantt (thư viện mặc định dùng Inter / Segoe UI) */
+:root,
+.gantt_container,
+.gantt_cal_light,
+.gantt_tooltip {
+    --dhx-gantt-font-family: "Times New Roman", Times, serif;
+    --dhx-gantt-lightbox_font-family: "Times New Roman", Times, serif;
+}
+
+.gantt_container,
+.gantt_cal_light,
+.gantt_tooltip,
+.gantt_grid,
+.gantt_task_line,
+.gantt_task_content {
+    font-family: "Times New Roman", Times, serif;
 }

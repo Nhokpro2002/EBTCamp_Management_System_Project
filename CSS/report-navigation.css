@@ -49,7 +49,7 @@ aside .logo.sidebar-brand .brand-text {
 
 aside .logo.sidebar-brand .brand-text strong {
     color: #fff;
-    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    font-family: "Times New Roman", Times, serif;
     font-size: 17px;
     font-weight: 700;
     letter-spacing: -.01em;
@@ -60,7 +60,7 @@ aside .logo.sidebar-brand .brand-text small {
     margin-top: 2px;
     overflow: hidden;
     color: #94a3b8;
-    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    font-family: "Times New Roman", Times, serif;
     font-size: 11px;
     font-weight: 500;
     letter-spacing: .02em;
@@ -154,7 +154,7 @@ button.sidebar-user-button:focus-visible {
     border-radius: 12px;
     background: #1e293b;
     box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
-    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    font-family: "Times New Roman", Times, serif;
 }
 
 .user-menu[hidden] {
@@ -252,6 +252,58 @@ button.sidebar-user-button:focus-visible {
     list-style: none;
 }
 
+/* ----------------------------------------------------------
+   MENU CON HIỆN SANG BÊN PHẢI (flyout) — auth.js đặt vị trí
+   position: fixed → không đẩy các mục bên dưới, không bị sidebar cắt.
+   (Áp dụng cho mọi menu-report, kể cả trước khi auth.js chạy, để không giật layout.)
+---------------------------------------------------------- */
+/* Sidebar (sticky) tạo lớp xếp chồng riêng: z-index của menu con chỉ có tác dụng TRONG sidebar.
+   Đặt sidebar lên trên nội dung trang (thanh tổng chi phí sticky, thanh thao tác...) để menu con
+   luôn đè lên; vẫn dưới modal Bootstrap (1050+) và popup SweetAlert. */
+aside.sidebar,
+aside.report-sidebar {
+    z-index: 1040;
+}
+
+.menu-report > .report-submenu {
+    position: fixed;
+    z-index: 1060;
+    min-width: 210px;
+    margin: 0;
+    padding: 6px;
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-left: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 10px;
+    background: #1f2937;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, .35);
+    animation: menu-flyout-in .12s ease-out;
+}
+
+@keyframes menu-flyout-in {
+    from { opacity: 0; transform: translateX(-4px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+/* Mũi tên chỉ sang phải thay vì xuống */
+.menu-report .report-chevron {
+    transform: rotate(-90deg);
+}
+
+.menu-report[open] .report-chevron {
+    transform: rotate(-90deg) translateY(2px);
+}
+
+/* Nhóm chứa trang đang mở: tô sáng mục cha */
+.menu-report.is-current > summary {
+    background: rgba(37, 99, 235, .9);
+    color: #fff;
+}
+
+.menu .report-submenu a,
+.menu .report-submenu .report-submenu-disabled {
+    font-size: 13px;
+}
+
 .menu .report-submenu a,
 .menu .report-submenu .report-submenu-disabled,
 .nav .report-submenu a,
@@ -291,4 +343,49 @@ button.sidebar-user-button:focus-visible {
     font-size: 9px;
     text-transform: uppercase;
     letter-spacing: .04em;
+}
+
+/* Mục menu chỉ dành cho một số role (auth.js bỏ hidden khi user có role) */
+.menu li[hidden] {
+    display: none !important;
+}
+
+/* ==========================================================
+   FONT CHUNG CỦA DỰ ÁN: Times New Roman
+   (icon Bootstrap Icons / Gantt dùng font riêng với !important nên không bị ảnh hưởng)
+========================================================== */
+body,
+button,
+input,
+select,
+textarea,
+.btn,
+.form-control,
+.form-select,
+.dropdown-menu,
+.modal,
+.tooltip,
+.popover,
+.toast,
+.swal2-popup,
+.swal2-container {
+    font-family: "Times New Roman", Times, serif;
+}
+
+/* Thanh "Chế độ chỉ xem" (user không có quyền sửa dữ liệu của trang) */
+.readonly-notice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 16px;
+    padding: 10px 14px;
+    border: 1px solid #fde68a;
+    border-radius: 10px;
+    background: #fffbeb;
+    color: #92400e;
+    font-size: 14px;
+}
+
+.readonly-notice > i {
+    font-size: 18px;
 }

@@ -312,3 +312,11 @@ input.is-valid {
         width: 100%;
     }
 }
+/* Font chung của dự án */
+button,
+input,
+select,
+textarea,
+.swal2-popup {
+    font-family: "Times New Roman", Times, serif;
+}

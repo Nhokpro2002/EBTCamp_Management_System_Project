@@ -377,3 +377,440 @@
         transition: none;
     }
 }
+
+
+/* ==========================================================
+   LƯU KHO HÀNG CHƯA CÓ MÃ (cộng vào vật tư cùng công năng)
+========================================================== */
+.similar-stock-card .scan-help {
+    margin-bottom: 14px;
+}
+
+.similar-results {
+    display: grid;
+    gap: 6px;
+    max-height: 340px;
+    margin: 10px 0 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.similar-result {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 10px;
+    background: #fff;
+    text-align: left;
+    transition: border-color .15s, background .15s;
+}
+
+.similar-result:hover:not(:disabled),
+.similar-result:focus-visible {
+    border-color: #93c5fd;
+    background: #f1f5ff;
+}
+
+.similar-result:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.similar-result .material-thumb,
+.similar-selected-item .material-thumb {
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+}
+
+.similar-result-info {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+}
+
+.similar-result-info .product-name {
+    overflow: hidden;
+    color: #0f172a;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.similar-result-desc {
+    overflow: hidden;
+    color: #64748b;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.similar-result-side {
+    display: grid;
+    flex: 0 0 auto;
+    justify-items: end;
+    gap: 2px;
+}
+
+.similar-empty {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.similar-selected[hidden],
+#similarSearchStep[hidden] {
+    display: none;
+}
+
+.similar-selected-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid #bfdbfe;
+    border-radius: 12px;
+    background: #eff6ff;
+}
+
+.similar-selected-label {
+    color: #1d4ed8;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+}
+
+.similar-stock-preview {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+    color: #334155;
+    font-size: 14px;
+}
+
+.similar-print-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 13.5px;
+}
+
+/* Cột "In tem" (tick dòng cần in tem) trong bảng nhập Excel */
+.import-table .col-print {
+    width: 64px;
+    text-align: center;
+}
+
+.import-table .col-print .form-check-input {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    cursor: pointer;
+}
+
+.import-table .col-print .form-check-input:disabled {
+    cursor: default;
+}
+
+.import-print-all {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    margin: 0;
+    font-size: 11px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.import-table tbody tr.is-print > td {
+    background: #f0f7ff;
+}
+
+/* In lẻ theo mã: thông số vật tư theo mã đang chọn */
+.single-item-info {
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid #bfdbfe;
+    border-radius: 12px;
+    background: #eff6ff;
+}
+
+.single-item-info[hidden] {
+    display: none;
+}
+
+.single-item-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.single-item-head .material-thumb {
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+}
+
+.single-item-specs {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 12px;
+    margin: 10px 0 0;
+    font-size: 13px;
+}
+
+.single-item-specs dt {
+    color: #64748b;
+    font-weight: 600;
+}
+
+.single-item-specs dd {
+    margin: 0;
+    color: #0f172a;
+    word-break: break-word;
+}
+
+.single-item-note {
+    margin: 8px 0 0;
+    color: #1d4ed8;
+    font-size: 12.5px;
+}
+
+/* Mã chưa có: 2 lựa chọn */
+.missing-code-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+/* Nháy viền khung "Lưu kho hàng chưa có mã" khi được gọi từ In lẻ */
+.similar-stock-card.is-highlight {
+    animation: similar-highlight 1.6s ease;
+}
+
+@keyframes similar-highlight {
+    0%, 60% { box-shadow: 0 0 0 4px rgba(37, 99, 235, .35); }
+    100% { box-shadow: none; }
+}
+
+/* Nhập lẻ theo mã: tùy chọn in tem */
+.single-print-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 13.5px;
+    cursor: pointer;
+}
+
+/* ==========================================================
+   NHẬP VẬT TƯ MỚI + CẬP NHẬT TỒN KHO VẬT TƯ CÓ SẴN
+========================================================== */
+.stock-print-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    margin: 0;
+    font-size: 13.5px;
+    cursor: pointer;
+}
+
+.stock-edit-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.stock-edit-search {
+    flex: 1 1 320px;
+    max-width: 520px;
+}
+
+.stock-edit-table .material-thumb {
+    width: 38px;
+    height: 38px;
+}
+
+.stock-edit-table .col-item {
+    min-width: 220px;
+}
+
+.stock-edit-table .import-item-desc {
+    display: block;
+    max-width: 360px;
+    overflow: hidden;
+    color: #64748b;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.stock-edit-input {
+    width: 96px;
+    margin-left: auto;
+    font-weight: 700;
+    text-align: right;
+}
+
+.stock-edit-delta {
+    display: block;
+    min-height: 16px;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.stock-edit-delta.is-up {
+    color: #15803d;
+}
+
+.stock-edit-delta.is-down {
+    color: #b91c1c;
+}
+
+.stock-edit-table tbody tr.is-dirty > td {
+    background: #fffbeb;
+}
+
+.stock-edit-table .stock-edit-print {
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    cursor: pointer;
+}
+
+.stock-edit-save {
+    white-space: nowrap;
+}
+
+.stock-edit-pagination {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 12px;
+}
+
+/* Ô đơn vị đóng gói sửa trực tiếp trong bảng cập nhật tồn kho */
+.stock-edit-packing {
+    width: 120px;
+}
+
+.stock-edit-packing.is-changed {
+    border-color: #f59e0b;
+    background: #fffbeb;
+}
+
+/* Đơn vị đóng gói + Tồn kho: trông như chữ thường, hover / click mới thành ô nhập
+   (giống cột PACKING-UNIT trên trang Lưu kho) */
+.stock-edit-table .stock-edit-field {
+    width: 100%;
+    max-width: 160px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    outline: none;
+    background: transparent;
+    color: #334155;
+    font: inherit;
+    font-size: 13px;
+    cursor: text;
+    transition: border-color .2s, background .2s, box-shadow .2s;
+}
+
+.stock-edit-table .stock-edit-field:hover {
+    border-color: var(--border, #e2e8f0);
+    background: #fff;
+}
+
+.stock-edit-table .stock-edit-field:focus {
+    border-color: var(--primary, #2563eb);
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, .12);
+}
+
+.stock-edit-table .stock-edit-field::placeholder {
+    color: #94a3b8;
+}
+
+.stock-edit-table .stock-edit-field:disabled {
+    opacity: .6;
+    cursor: progress;
+}
+
+.stock-edit-table .stock-edit-input {
+    width: 90px;
+    margin-left: auto;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+/* Ẩn nút tăng / giảm của ô số cho giống chữ thường */
+.stock-edit-table .stock-edit-input::-webkit-outer-spin-button,
+.stock-edit-table .stock-edit-input::-webkit-inner-spin-button {
+    margin: 0;
+    -webkit-appearance: none;
+}
+
+/* Đã sửa nhưng chưa lưu / giá trị sai: vẫn hiện khung để dễ thấy */
+.stock-edit-table .stock-edit-field.is-changed,
+.stock-edit-table tr.is-dirty .stock-edit-input {
+    border-color: #f59e0b;
+    background: #fffbeb;
+}
+
+.stock-edit-table .stock-edit-field.is-invalid {
+    border-color: #dc2626;
+    background: #fef2f2;
+}
+
+/* Chỉ xem: ô sửa tồn kho / đơn vị đóng gói không phản hồi hover */
+.stock-edit-table .stock-edit-field[readonly],
+.stock-edit-table .stock-edit-field[readonly]:hover,
+.stock-edit-table .stock-edit-field[readonly]:focus {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    cursor: default;
+}
+
+/* Bấm vào dòng → popup ảnh vật tư */
+.stock-edit-table tbody tr.stock-edit-row {
+    cursor: pointer;
+}
+
+.stock-edit-table tbody tr.stock-edit-row:hover > td {
+    background: #f1f5ff;
+}
+
+.stock-edit-table tbody tr.stock-edit-row.is-dirty:hover > td {
+    background: #fef3c7;
+}
+
+/* Cột "Số lượng thêm" */
+.stock-edit-table .stock-edit-input::placeholder {
+    color: #cbd5e1;
+    font-weight: 400;
+}
+
+.stock-edit-table .stock-edit-delta {
+    color: #64748b;
+    font-weight: 600;
+    white-space: nowrap;
+}

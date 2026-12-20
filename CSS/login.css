@@ -167,3 +167,11 @@ body {
         font-size: 28px;
     }
 }
+/* Font chung của dự án */
+button,
+input,
+select,
+textarea,
+.swal2-popup {
+    font-family: "Times New Roman", Times, serif;
+}
