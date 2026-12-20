@@ -1,152 +1,207 @@
 import { escapeHtml, getItemImageUrl } from "../services/inventory.api.js";
+import { importState as state } from "./state.js";
 
 export { escapeHtml };
 
-// =====================================================
-// GỢI Ý MÃ VẬT TƯ (ô tạo tem)
-// =====================================================
-export function renderMaterialCodeOptions(items) {
-    document.getElementById("materialCodeList").innerHTML = items
-        .filter(item => item.code)
-        .map(item => `<option value="${escapeHtml(item.code)}">${escapeHtml(item.name)}</option>`)
-        .join("");
-}
-
-export function setPrintEnabled(isEnabled) {
-    document.getElementById("printQrBtn").disabled = !isEnabled;
-}
-
-// =====================================================
-// KẾT QUẢ TRA MÃ (ô tạo tem)
-// =====================================================
-
-/**
- * @param {"success"|"error"|""} type
- */
-export function setLookupResult(html, type = "") {
-    const element = document.getElementById("labelLookupResult");
-    element.className = `scan-result ${type ? `is-${type}` : ""}`;
-    element.innerHTML = html;
-}
-
-/**
- * Mã chưa có trong kho → nút tạo vật tư mới.
- */
-export function renderMissingCode(code) {
-    setLookupResult(`
-        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
-        Mã <b>${escapeHtml(code)}</b> chưa có trong kho.
-        <button type="button" class="btn btn-sm btn-outline-primary ms-2" id="createFromCodeBtn">
-            <i class="bi bi-plus-lg" aria-hidden="true"></i> Tạo vật tư mới
-        </button>`, "error");
-}
-
-// =====================================================
-// LỊCH SỬ IN TEM (= các lần nhập kho trong phiên làm việc này)
-// =====================================================
-const PRINT_LOG_LIMIT = 30;
-
-/**
- * Thêm 1 dòng lên đầu: vật tư, dải tem đã in, số lượng cộng vào kho, tồn kho mới.
- */
-export function addPrintLogEntry(item, labels) {
-    const log = document.getElementById("printLog");
+function renderThumb(item) {
     const imageUrl = getItemImageUrl(item);
-    const range = labels.length > 1
-        ? `${labels[0]} → ${labels[labels.length - 1]}`
-        : labels[0];
-
-    log.insertAdjacentHTML("afterbegin", `
-        <li class="import-log-item">
-            <div class="material-thumb">
-                <i class="bi bi-box-seam" aria-hidden="true"></i>
-                ${imageUrl ? `<img src="${imageUrl}" alt="" loading="lazy" onerror="this.remove()">` : ""}
-            </div>
-            <div class="import-log-info">
-                <div class="product-name">${escapeHtml(item.name)}</div>
-                <small class="text-muted">${escapeHtml(range)}</small>
-            </div>
-            <span class="import-log-added">+${labels.length}</span>
-            <span class="import-log-stock">Tồn <b>${escapeHtml(item.stock ?? 0)}</b></span>
-        </li>`);
-
-    [...log.children].slice(PRINT_LOG_LIMIT).forEach(row => row.remove());
-    document.getElementById("printLogEmpty").hidden = true;
+    return `
+        <div class="material-thumb">
+            <i class="bi bi-box-seam" aria-hidden="true"></i>
+            ${imageUrl ? `<img src="${imageUrl}" alt="" loading="lazy" onerror="this.remove()">` : ""}
+        </div>`;
 }
 
 // =====================================================
-// FORM TẠO VẬT TƯ MỚI (popup)
+// FORM NHẬP VẬT TƯ MỚI (tạo mã mới)
 // =====================================================
-const PRODUCT_FIELDS = {
-    image: "productImage",
-    name: "productName",
-    code: "productCode",
-    brand: "productBrand",
-    model: "productModel",
-    type: "productType",
-    stock: "productStock",
-    description: "productDescription"
+const NEW_ITEM_FIELDS = {
+    code: "newItemCode",
+    name: "newItemName",
+    brand: "newItemBrand",
+    model: "newItemModel",
+    type: "newItemType",
+    packing_unit: "newItemPacking",
+    description: "newItemDescription"
 };
+const REQUIRED_NEW_ITEM_FIELDS = ["code", "name", "description"];
 
-const field = key => document.getElementById(PRODUCT_FIELDS[key]);
+const newItemField = key => document.getElementById(NEW_ITEM_FIELDS[key]);
 
 /**
- * Tất cả các ô là bắt buộc; ô trống được tô đỏ.
+ * Đọc form: các thông số đã trim (chưa kiểm tra).
+ * @returns {{ fields: Object, image: File|null, quantityText: string, printLabels: boolean }}
  */
-export function validateProductForm() {
-    let isValid = true;
-
-    Object.keys(PRODUCT_FIELDS).forEach(key => {
-        const element = field(key);
-        const value = element.type === "file"
-            ? element.files.length
-            : element.value.trim();
-
-        element.classList.toggle("is-invalid", !value);
-        if (!value) isValid = false;
-    });
-
-    return isValid;
-}
-
-export function createProductPayload() {
-    const formData = new FormData();
-    ["name", "code", "model", "description"].forEach(key => {
-        formData.append(key, field(key).value.trim());
-    });
-    ["brand", "type", "stock"].forEach(key => {
-        formData.append(key, field(key).value);
-    });
-
-    const image = field("image").files[0];
-    if (image) formData.append("image", image);
-    return formData;
-}
-
-export function resetProductForm() {
-    const form = document.getElementById("addProductForm");
-    form.reset();
-    form.querySelectorAll(".is-invalid, .is-valid")
-        .forEach(element => element.classList.remove("is-invalid", "is-valid"));
+export function readNewItemForm() {
+    const fields = Object.fromEntries(
+        Object.keys(NEW_ITEM_FIELDS).map(key => [key, newItemField(key).value.trim()])
+    );
+    return {
+        fields,
+        image: document.getElementById("newItemImage").files[0] || null,
+        quantityText: document.getElementById("newItemQuantity").value,
+        printLabels: document.getElementById("newItemPrint").checked
+    };
 }
 
 /**
- * Điền sẵn code (và số lượng) khi quét một mã chưa có trong kho.
+ * Tô đỏ các ô lỗi.
+ * @param {{ missing: string[], codeError?: string, quantityError?: string }} errors
  */
-export function prefillProductForm({ code = "", stock = "" } = {}) {
-    resetProductForm();
-    field("code").value = code;
-    field("stock").value = stock;
+export function showNewItemErrors({ missing = [], codeError = "", quantityError = "" }) {
+    REQUIRED_NEW_ITEM_FIELDS.forEach(key => newItemField(key).classList.toggle("is-invalid", missing.includes(key)));
+
+    const codeInput = newItemField("code");
+    if (codeError) codeInput.classList.add("is-invalid");
+    document.getElementById("newItemCodeError").textContent = codeError || "Vui lòng nhập mã.";
+
+    const quantityInput = document.getElementById("newItemQuantity");
+    quantityInput.classList.toggle("is-invalid", Boolean(quantityError));
+    if (quantityError) document.getElementById("newItemQuantityError").textContent = quantityError;
+
+    // Đưa con trỏ tới ô lỗi đầu tiên
+    const first = document.querySelector("#newItemForm .is-invalid");
+    first?.focus();
 }
 
-export function setProductSaving(isSaving) {
-    const button = document.getElementById("saveProductBtn");
+export function clearNewItemErrors() {
+    document.querySelectorAll("#newItemForm .is-invalid").forEach(element => element.classList.remove("is-invalid"));
+}
+
+export function resetNewItemForm() {
+    document.getElementById("newItemForm").reset();
+    clearNewItemErrors();
+}
+
+export function getRequiredNewItemFields() {
+    return REQUIRED_NEW_ITEM_FIELDS;
+}
+
+export function setNewItemSaving(isSaving, printLabels = false) {
+    const button = document.getElementById("newItemSubmit");
     button.disabled = isSaving;
     button.innerHTML = isSaving
         ? '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Đang lưu...'
-        : "Lưu";
+        : printLabels
+            ? '<i class="bi bi-printer" aria-hidden="true"></i> Tạo, nhập kho &amp; in tem'
+            : '<i class="bi bi-box-arrow-in-down" aria-hidden="true"></i> Tạo &amp; nhập kho';
 }
 
+// =====================================================
+// BẢNG CẬP NHẬT TỒN KHO VẬT TƯ CÓ SẴN (sửa trực tiếp stock)
+// =====================================================
+
+function renderStockEditRow(item) {
+    const stock = Number(item.stock) || 0;
+    const name = escapeHtml(item.name || "-");
+    return `
+        <tr data-id="${escapeHtml(item.id)}" class="stock-edit-row" title="Bấm để xem ảnh và thông số vật tư">
+            <td>${renderThumb(item)}</td>
+            <td class="col-item">
+                <div class="product-name">${name}</div>
+                ${item.description ? `<div class="import-item-desc" title="${escapeHtml(item.description)}">${escapeHtml(item.description)}</div>` : ""}
+            </td>
+            <td>${item.code ? `<span class="code-chip">${escapeHtml(item.code)}</span>` : '<span class="cell-muted">-</span>'}</td>
+            <td>
+                <input type="text" class="stock-edit-field stock-edit-packing" maxlength="100" ${state.readOnly ? "readonly" : ""}
+                    value="${escapeHtml(item.packing_unit ?? "")}" data-original="${escapeHtml(item.packing_unit ?? "")}"
+                    placeholder="-" aria-label="Đơn vị đóng gói của ${name}">
+            </td>
+            <td class="text-end">
+                <input type="number" class="stock-edit-field stock-edit-input" min="1" step="1" inputmode="numeric" ${state.readOnly ? "readonly" : ""}
+                    value="" placeholder="+0" data-current="${stock}" aria-label="Số lượng thêm cho ${name}">
+                <small class="stock-edit-delta" aria-live="polite">Hiện có ${stock}</small>
+            </td>
+            <td class="text-center">
+                <input type="checkbox" class="form-check-input stock-edit-print" ${item.code && !state.readOnly ? "" : "disabled"}
+                    aria-label="In tem cho số lượng thêm của ${name}" title="In tem cho số lượng thêm">
+            </td>
+            <td class="text-end">
+                <button type="button" class="btn btn-sm btn-primary stock-edit-save" disabled>
+                    <i class="bi bi-check-lg" aria-hidden="true"></i> Lưu
+                </button>
+            </td>
+        </tr>`;
+}
+
+function renderStockEditPagination(current, totalPages) {
+    const list = document.getElementById("stockEditPagination");
+    if (totalPages <= 1) {
+        list.innerHTML = "";
+        return;
+    }
+    const pages = [...new Set([1, current - 1, current, current + 1, totalPages])]
+        .filter(page => page >= 1 && page <= totalPages)
+        .sort((a, b) => a - b);
+    const button = (page, content, { active = false, disabled = false, label = "" } = {}) => `
+        <li class="page-item ${active ? "active" : ""} ${disabled ? "disabled" : ""}">
+            <button type="button" class="page-link" data-page="${page}" ${disabled ? "disabled" : ""}
+                ${active ? 'aria-current="page"' : ""} ${label ? `aria-label="${label}"` : ""}>${content}</button>
+        </li>`;
+
+    let html = button(current - 1, '<i class="bi bi-chevron-left"></i>', { disabled: current <= 1, label: "Trang trước" });
+    pages.forEach((page, index) => {
+        if (index && page - pages[index - 1] > 1) html += '<li class="page-item disabled"><span class="page-link">…</span></li>';
+        html += button(page, page, { active: page === current });
+    });
+    html += button(current + 1, '<i class="bi bi-chevron-right"></i>', { disabled: current >= totalPages, label: "Trang sau" });
+    list.innerHTML = html;
+}
+
+/**
+ * Vẽ 1 trang của danh sách vật tư (đã lọc).
+ * @returns {number} trang thực sự được vẽ (đã kẹp trong khoảng hợp lệ)
+ */
+export function renderStockEditTable(items, { page, pageSize, keyword }) {
+    const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+    const current = Math.min(Math.max(1, page), totalPages);
+    const start = (current - 1) * pageSize;
+
+    document.getElementById("stockEditTable").innerHTML = items.length
+        ? items.slice(start, start + pageSize).map(renderStockEditRow).join("")
+        : `<tr><td colspan="7" class="text-center cell-muted py-4">${keyword
+            ? `Không tìm thấy vật tư nào khớp "<b>${escapeHtml(keyword)}</b>".`
+            : "Kho chưa có vật tư nào."}</td></tr>`;
+
+    document.getElementById("stockEditInfo").textContent = items.length
+        ? `${start + 1}–${Math.min(start + pageSize, items.length)} / ${items.length} vật tư`
+        : "";
+    renderStockEditPagination(current, totalPages);
+    return current;
+}
+
+/**
+ * Cập nhật trạng thái 1 dòng khi nhập số lượng thêm / sửa đơn vị đóng gói: tồn kho sau khi cộng + bật / tắt nút Lưu.
+ * @param {number|null} quantity số lượng thêm (0 = để trống, null = không hợp lệ)
+ */
+export function refreshStockEditRow(row, quantity) {
+    const input = row.querySelector(".stock-edit-input");
+    const current = Number(input.dataset.current) || 0;
+    const print = row.querySelector(".stock-edit-print").checked;
+    const packing = row.querySelector(".stock-edit-packing");
+    const packingChanged = packing.value.trim() !== packing.dataset.original;
+
+    input.classList.toggle("is-invalid", quantity === null);
+    packing.classList.toggle("is-changed", packingChanged);
+    row.classList.toggle("is-dirty", Boolean(quantity) || packingChanged);
+    // Lưu được khi số lượng hợp lệ và có thay đổi (số lượng thêm hoặc đơn vị đóng gói)
+    row.querySelector(".stock-edit-save").disabled = quantity === null || (!quantity && !packingChanged);
+
+    const deltaText = row.querySelector(".stock-edit-delta");
+    deltaText.className = `stock-edit-delta ${quantity ? "is-up" : quantity === null ? "is-down" : ""}`;
+    deltaText.textContent = quantity === null
+        ? "Số nguyên lớn hơn 0"
+        : quantity
+            ? `${current} → ${current + quantity}${print ? ` · in ${quantity} tem` : ""}`
+            : `Hiện có ${current}`;
+}
+
+export function setStockEditRowSaving(row, isSaving) {
+    row.querySelectorAll("input, button").forEach(element => { element.disabled = isSaving; });
+    row.querySelector(".stock-edit-save").innerHTML = isSaving
+        ? '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span>'
+        : '<i class="bi bi-check-lg" aria-hidden="true"></i> Lưu';
+}
 
 // =====================================================
 // NHẬP KHO + IN TEM TỪ EXCEL
@@ -177,6 +232,11 @@ function renderStatus(row) {
 function renderLabelCell(row) {
     if (row.status === "invalid") return muted("-");
 
+    // Không tick "In tem" → chỉ cộng tồn kho
+    if (!row.printLabels && !row.labels?.length) {
+        return `${muted("Không in")}<small class="import-status-sub">cộng kho ${formatNumber(row.labelCount)}</small>`;
+    }
+
     const count = `<b class="import-label-count">${formatNumber(row.labelCount)}</b>`;
     if (row.status === "done" && row.labels?.length) {
         const range = row.labels.length > 1
@@ -189,7 +249,16 @@ function renderLabelCell(row) {
         : count;
 }
 
-function renderExcelRow(row) {
+function renderPrintCell(row, index) {
+    if (row.status === "invalid") return "";
+    const locked = row.status !== "ready";   // đã nhập / lỗi → không đổi được nữa
+    return `
+        <input type="checkbox" class="form-check-input import-print-check" data-index="${index}"
+            ${row.printLabels || row.labels?.length ? "checked" : ""} ${locked ? "disabled" : ""}
+            aria-label="In tem cho dòng ${row.rowNumber}">`;
+}
+
+function renderExcelRow(row, index) {
     const quantity = row.status === "invalid" && !Number.isFinite(row.quantity)
         ? (row.quantity ? escapeHtml(row.quantity) : muted("-"))
         : formatNumber(row.quantity);
@@ -198,7 +267,8 @@ function renderExcelRow(row) {
         : row.packSize ? `${formatNumber(row.packSize)}<small class="cell-muted"> /gói</small>` : muted("Chiếc");
 
     return `
-        <tr class="is-${row.status}">
+        <tr class="is-${row.status} ${row.printLabels ? "is-print" : ""}">
+            <td class="col-print">${renderPrintCell(row, index)}</td>
             <td class="col-row cell-muted">${row.rowNumber}</td>
             <td class="col-item">
                 <div class="product-name">${row.name ? escapeHtml(row.name) : muted("Chưa có tên")}</div>
@@ -240,7 +310,7 @@ function renderStats(totals) {
             renderStat("bi-list-check", "Dòng hợp lệ", `${formatNumber(totals.ready)}<small>/${formatNumber(totals.total)}</small>`, "primary"),
             renderStat("bi-plus-square", "Mã mới sẽ tạo", formatNumber(totals.create)),
             renderStat("bi-exclamation-triangle", "Dòng lỗi (bỏ qua)", formatNumber(totals.invalid), totals.invalid ? "warning" : ""),
-            renderStat("bi-qr-code", "Tổng số tem", formatNumber(totals.labelCount), totals.tooManyLabels ? "danger" : "success")
+            renderStat("bi-qr-code", `Tem sẽ in (${formatNumber(totals.printRows)} dòng)`, formatNumber(totals.labelCount), totals.tooManyLabels ? "danger" : totals.labelCount ? "success" : "")
         ].join("");
 }
 
@@ -256,7 +326,9 @@ function renderActionSummary(totals) {
     if (!totals.ready) {
         return `<i class="bi bi-info-circle" aria-hidden="true"></i> Không có dòng hợp lệ nào để nhập kho.`;
     }
-    return `Sẽ in <b>${formatNumber(totals.labelCount)}</b> tem và nhập kho <b>${formatNumber(totals.ready)}</b> dòng
+    return `Nhập kho <b>${formatNumber(totals.ready)}</b> dòng · ${totals.labelCount
+        ? `in <b>${formatNumber(totals.labelCount)}</b> tem cho <b>${formatNumber(totals.printRows)}</b> dòng đã tick`
+        : "không in tem (tick cột <b>In tem</b> ở dòng cần in)"}
         ${totals.invalid ? ` · bỏ qua <b>${totals.invalid}</b> dòng lỗi` : ""}`;
 }
 
@@ -281,10 +353,16 @@ export function renderExcelPreview(data, totals = null) {
     document.getElementById("excelStats").innerHTML = renderStats(totals);
     document.getElementById("excelPreviewBody").innerHTML = data.rows.length
         ? data.rows.map(renderExcelRow).join("")
-        : `<tr><td colspan="6" class="text-center cell-muted py-4">Sheet không có dòng dữ liệu nào</td></tr>`;
+        : `<tr><td colspan="7" class="text-center cell-muted py-4">Sheet không có dòng dữ liệu nào</td></tr>`;
     document.getElementById("excelActionSummary").innerHTML = renderActionSummary(totals);
 
     const isFinished = totals.done + totals.failed > 0;
+
+    // Ô "In tem" trên tiêu đề: tick tất cả / một phần / không dòng nào
+    const printAll = document.getElementById("excelPrintAll");
+    printAll.disabled = isFinished || !totals.ready;
+    printAll.checked = totals.ready > 0 && totals.printRows === totals.ready;
+    printAll.indeterminate = totals.printRows > 0 && totals.printRows < totals.ready;
     setExcelImportState({
         canImport: !isFinished && totals.ready > 0 && !totals.tooManyLabels,
         labelCount: totals.labelCount
@@ -301,7 +379,9 @@ export function setExcelImportState({ canImport = false, labelCount = 0, progres
     button.disabled = isSaving || !canImport;
     button.innerHTML = isSaving
         ? `<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Đang nhập ${progress.done}/${progress.total}...`
-        : `<i class="bi bi-printer" aria-hidden="true"></i> In ${canImport ? `${formatNumber(labelCount)} ` : ""}tem &amp; nhập kho`;
+        : canImport && labelCount
+            ? `<i class="bi bi-printer" aria-hidden="true"></i> Nhập kho &amp; in ${formatNumber(labelCount)} tem`
+            : `<i class="bi bi-box-arrow-in-down" aria-hidden="true"></i> Nhập kho`;
 
     document.getElementById("excelClearBtn").disabled = isSaving;
 }

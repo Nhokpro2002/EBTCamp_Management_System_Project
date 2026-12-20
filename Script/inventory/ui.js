@@ -1,6 +1,10 @@
 import { inventoryVariable } from "./state.js";
 import { URL_LOCAL } from "../config.js";
 import { escapeHtml, getItemImageUrl } from "../services/inventory.api.js";
+import { canManagePurchasing } from "../services/permissions.js";
+
+// Quyền sửa dữ liệu kho (chức vụ Purchasing)
+export const canEdit = canManagePurchasing();
 
 export { escapeHtml };
 
@@ -33,11 +37,38 @@ function getStockStatus(stock) {
     return { className: "is-high", label: "Còn hàng" };
 }
 
+function renderThumbContent(imageUrl, name) {
+    return `<i class="bi bi-box-seam thumb-placeholder" aria-hidden="true"></i>
+        ${imageUrl ? `<img src="${imageUrl}" alt="${name}" loading="lazy" onerror="this.remove()">` : ""}`;
+}
+
+/**
+ * Sau khi tải ảnh: thay ảnh trong ô (không vẽ lại cả bảng).
+ * isUploading = true → hiện spinner trên ô.
+ */
+export function refreshThumbCell(label, item, isUploading = false) {
+    if (!label) return;
+    label.classList.toggle("is-uploading", isUploading);
+    if (isUploading) return;
+
+    const imageUrl = getItemImageUrl(item);
+    label.querySelectorAll(".thumb-placeholder, img").forEach(element => element.remove());
+    label.insertAdjacentHTML("afterbegin", renderThumbContent(
+        imageUrl ? `${imageUrl}?t=${Date.now()}` : "",
+        escapeHtml(item.name)
+    ));
+    label.title = imageUrl ? "Bấm để đổi ảnh" : "Bấm để tải ảnh lên";
+}
+
 function renderInventoryRow(item) {
     const imageUrl = getItemImageUrl(item);
     const stock = Number(item.stock) || 0;
     const status = getStockStatus(stock);
     const name = escapeHtml(item.name);
+
+    // Không có quyền Purchasing → chỉ xem (không tải ảnh, không sửa packing unit / stock)
+    const readOnly = !canEdit;
+    const editTitle = readOnly ? "Chỉ người có chức vụ Purchasing mới sửa được" : "Sửa rồi nhấn Enter hoặc bấm ra ngoài để lưu, Esc để hủy";
 
     return `
         <tr data-item-id="${escapeHtml(item.id)}">
@@ -46,10 +77,13 @@ function renderInventoryRow(item) {
                     value="${escapeHtml(item.id)}" aria-label="Chọn ${name}">
             </td>
             <td>
-                <div class="material-thumb">
-                    <i class="bi bi-box-seam" aria-hidden="true"></i>
-                    ${imageUrl ? `<img src="${imageUrl}" alt="${name}" loading="lazy" onerror="this.remove()">` : ""}
-                </div>
+                ${readOnly
+                    ? `<div class="material-thumb">${renderThumbContent(imageUrl, name)}</div>`
+                    : `<label class="material-thumb thumb-upload" title="${imageUrl ? "Bấm để đổi ảnh" : "Bấm để tải ảnh lên"}">
+                    ${renderThumbContent(imageUrl, name)}
+                    <span class="thumb-upload-overlay" aria-hidden="true"><i class="bi bi-camera"></i></span>
+                    <input type="file" class="thumb-input" accept="image/*" hidden aria-label="Tải ảnh cho ${name}">
+                </label>`}
             </td>
             <td><div class="product-name">${name}</div></td>
             <td class="col-description">
@@ -62,15 +96,15 @@ function renderInventoryRow(item) {
                 <input type="text" class="form-control form-control-sm packing-unit-input inline-edit-input" data-field="packing_unit"
                     value="${escapeHtml(item.packing_unit ?? "")}"
                     data-original="${escapeHtml(item.packing_unit ?? "")}"
-                    placeholder="-" maxlength="100"
+                    placeholder="-" maxlength="100" ${readOnly ? "readonly" : ""}
                     aria-label="Packing unit của ${name}"
-                    title="Sửa rồi nhấn Enter hoặc bấm ra ngoài để lưu, Esc để hủy">
+                    title="${editTitle}">
             </td>
             <td>
-                <label class="stock-badge stock-edit ${status.className}" title="${status.label} — sửa rồi nhấn Enter hoặc bấm ra ngoài để lưu, Esc để hủy">
+                <label class="stock-badge stock-edit ${status.className} ${readOnly ? "is-readonly" : ""}" title="${status.label} — ${editTitle}">
                     <span class="stock-dot" aria-hidden="true"></span>
                     <input type="number" class="stock-input inline-edit-input" data-field="stock"
-                        value="${stock}" data-original="${stock}" min="0" step="1" inputmode="numeric"
+                        value="${stock}" data-original="${stock}" min="0" step="1" inputmode="numeric" ${readOnly ? "readonly" : ""}
                         aria-label="Stock của ${name}">
                 </label>
             </td>
@@ -154,11 +188,110 @@ export function updateSelectionState() {
         checkbox.closest("tr").classList.toggle("is-selected", checkbox.checked);
     });
 
+    // "Xem chi tiết" chỉ hiện khi đang chọn đúng 1 dòng
+    document.getElementById("btnViewDetail").hidden = checkedCount !== 1;
+
     const selectionBar = document.getElementById("selectionBar");
     document.getElementById("selectionCount").textContent = checkedCount;
     selectionBar.classList.toggle("show", checkedCount > 0);
     // Ẩn thì không cho tab vào các nút bên trong
     selectionBar.inert = checkedCount === 0;
+}
+
+// ---------- Popup chi tiết vật tư ----------
+
+function formatDateTime(value) {
+    const date = value ? new Date(String(value).replace(" ", "T")) : null;
+    if (!date || Number.isNaN(date.getTime())) return "";
+    const pad = number => String(number).padStart(2, "0");
+    return `${pad(date.getDate())}-${pad(date.getMonth() + 1)}-${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/**
+ * Popup ảnh + thông tin chi tiết của 1 vật tư.
+ */
+export function showItemDetail(item) {
+    const imageUrl = getItemImageUrl(item);
+    const name = escapeHtml(item.name || item.code || "Vật tư");
+    const stock = Number(item.stock) || 0;
+    const status = getStockStatus(stock);
+    const muted = '<span class="cell-muted">-</span>';
+    const row = (label, value) => `<dt>${label}</dt><dd>${value || muted}</dd>`;
+
+    Swal.fire({
+        title: name,
+        html: `
+            <div class="item-popup">
+                <div class="item-popup-image">
+                    ${imageUrl
+                        ? `<a href="${imageUrl}" target="_blank" rel="noopener" title="Mở ảnh gốc"><img src="${imageUrl}" alt="${name}" onerror="this.closest('.item-popup-image').classList.add('is-broken')"></a>`
+                        : ""}
+                    <div class="item-popup-noimage"><i class="bi bi-image"></i><span>Chưa có ảnh — bấm vào ô ảnh trên bảng để tải lên</span></div>
+                </div>
+                <dl class="item-popup-info">
+                    ${row("QCode/XCode", item.code ? `<span class="code-chip">${escapeHtml(item.code)}</span>` : "")}
+                    ${row("Tên sản phẩm", name)}
+                    ${row("Mô tả", escapeHtml(item.description))}
+                    ${item.model ? row("Model", escapeHtml(item.model)) : ""}
+                    ${item.brand ? row("Hãng", escapeHtml(item.brand)) : ""}
+                    ${row("Packing unit", escapeHtml(item.packing_unit))}
+                    ${row("Stock", `<span class="stock-badge ${status.className}"><span class="stock-dot" aria-hidden="true"></span><b>${stock.toLocaleString("en-US")}</b>&nbsp;· ${status.label}</span>`)}
+                    ${row("Số tem đã in", Number(item.auto_increment_id) ? String(Number(item.auto_increment_id)) : "")}
+                    ${row("Ngày tạo", formatDateTime(item.created))}
+                    ${row("Cập nhật", formatDateTime(item.updated))}
+                </dl>
+                <section class="item-purchase" id="itemPurchaseHistory" data-item-id="${escapeHtml(item.id)}">
+                    <h6 class="item-purchase-title"><i class="bi bi-cart-check" aria-hidden="true"></i> Lịch sử mua theo tháng</h6>
+                    <div class="item-purchase-body">
+                        <span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span> Đang tải...
+                    </div>
+                </section>
+            </div>`,
+        width: 640,
+        showCloseButton: true,
+        confirmButtonText: "Đóng"
+    });
+}
+
+/**
+ * Vẽ bảng "Lịch sử mua theo tháng" trong popup chi tiết (nếu popup vẫn đang mở đúng vật tư).
+ * @param {{ months: Array, total: number } | null} history null = lỗi tải
+ */
+export function renderPurchaseHistory(itemID, history) {
+    const section = document.getElementById("itemPurchaseHistory");
+    if (!section || section.dataset.itemId !== itemID) return;
+    const body = section.querySelector(".item-purchase-body");
+    const format = value => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
+
+    if (!history) {
+        body.innerHTML = '<span class="item-purchase-error"><i class="bi bi-exclamation-circle"></i> Không tải được lịch sử mua.</span>';
+        return;
+    }
+    if (!history.months.length) {
+        body.innerHTML = '<span class="cell-muted">Vật tư này chưa có trong đơn hàng tháng nào.</span>';
+        return;
+    }
+
+    body.innerHTML = `
+        <div class="item-purchase-summary">
+            Đã mua trong <b>${history.months.length}</b> tháng · tổng <b>${format(history.total)}</b>
+        </div>
+        <div class="item-purchase-table-wrap">
+            <table class="item-purchase-table">
+                <thead>
+                    <tr><th>Tháng</th><th class="text-end">Số lượng</th><th class="text-end">Số lần đặt</th><th>Dự án</th></tr>
+                </thead>
+                <tbody>
+                    ${history.months.map(group => `
+                        <tr>
+                            <td><span class="item-purchase-month">${group.month ? `Tháng ${group.month}` : "Không rõ tháng"}${group.year ? `/${group.year}` : ""}</span></td>
+                            <td class="text-end"><b>${format(group.quantity)}</b></td>
+                            <td class="text-end">${group.lines}</td>
+                            <td>${group.projects.length ? escapeHtml(group.projects.join(", ")) : '<span class="cell-muted">-</span>'}</td>
+                        </tr>`).join("")}
+                </tbody>
+            </table>
+        </div>`;
 }
 
 export function setDeleteSaving(isSaving) {

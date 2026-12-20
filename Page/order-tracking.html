@@ -57,11 +57,13 @@
                     </details>
                 </li>
                 <li>
-                    <details class="menu-report menu-order" open>
+                    <details class="menu-report menu-order">
                         <summary><i class="bi bi-receipt"></i> Đơn hàng <i class="bi bi-chevron-down report-chevron"></i></summary>
                         <ul class="report-submenu">
                             <li><a href="order.html"><i class="bi bi-cart-plus"></i> Tạo đơn hàng</a></li>
                             <li><a href="order-tracking.html" aria-current="page"><i class="bi bi-clipboard-data"></i> Theo dõi đơn hàng</a></li>
+                            <li><a href="purchase-history.html"><i class="bi bi-clock-history"></i> Lịch sử mua hàng</a></li>
+                            <li><a href="price-list.html"><i class="bi bi-tags"></i> Bảng giá</a></li>
                         </ul>
                     </details>
                 </li>
@@ -84,6 +86,7 @@
                         </ul>
                     </details>
                 </li>
+                <li class="menu-role-only" data-requires-role="part leader" hidden><a href="user-management.html"><i class="bi bi-people"></i> Quản lý người dùng</a></li>
                 <li><a href="#"><i class="bi bi-gear"></i> Cài đặt</a></li>
             </ul>
 
@@ -105,44 +108,29 @@
                 <div>
                     <p class="breadcrumb-text">Đơn hàng <i class="bi bi-chevron-right"></i> Theo dõi đơn hàng</p>
                     <h2>Theo dõi đơn hàng</h2>
-                    <p class="topbar-subtitle">Vật tư trong các đơn hàng theo tháng của mọi dự án.</p>
+                    <p class="topbar-subtitle">Dữ liệu vật tư QCode / XCode tải từ hệ thống công ty. Bấm vào một dòng để xem ảnh vật tư.</p>
                 </div>
-                <button type="button" class="btn btn-success btn-create-order" id="btnExportFiltered">
-                    <i class="bi bi-file-earmark-spreadsheet"></i> Xuất Excel
-                </button>
+                <div class="price-actions">
+                    <button type="button" class="btn btn-success btn-create-order" id="btnImportTracking"
+                        title="Nhập file .xlsx tải từ hệ thống: bảng QCode (cột Số linh kiện) hoặc XCode (cột Part NO)">
+                        <i class="bi bi-file-earmark-arrow-up"></i> Import Excel
+                    </button>
+                    <input type="file" id="trackingImportFile" accept=".xlsx" hidden>
+                    <button type="button" class="btn btn-light btn-create-order" id="btnExportFiltered">
+                        <i class="bi bi-file-earmark-spreadsheet"></i> Xuất Excel
+                    </button>
+                </div>
             </header>
 
-            <!-- Thống kê theo bộ lọc -->
-            <section class="tracking-stats" aria-label="Thống kê đơn hàng">
-                <article class="tracking-stat">
-                    <span class="tracking-stat-icon is-blue"><i class="bi bi-receipt"></i></span>
-                    <div>
-                        <span class="tracking-stat-label">Đơn hàng</span>
-                        <strong class="tracking-stat-value" id="statOrderCount">0</strong>
-                    </div>
-                </article>
-                <article class="tracking-stat">
-                    <span class="tracking-stat-icon is-green"><i class="bi bi-box-seam"></i></span>
-                    <div>
-                        <span class="tracking-stat-label">Vật tư</span>
-                        <strong class="tracking-stat-value" id="statItemCount">0</strong>
-                    </div>
-                </article>
-                <article class="tracking-stat">
-                    <span class="tracking-stat-icon is-amber"><i class="bi bi-kanban"></i></span>
-                    <div>
-                        <span class="tracking-stat-label">Dự án</span>
-                        <strong class="tracking-stat-value" id="statProjectCount">0</strong>
-                    </div>
-                </article>
-                <article class="tracking-stat">
-                    <span class="tracking-stat-icon is-red"><i class="bi bi-cash-stack"></i></span>
-                    <div>
-                        <span class="tracking-stat-label">Tổng tiền</span>
-                        <strong class="tracking-stat-value" id="statTotalAmount">0</strong>
-                    </div>
-                </article>
-            </section>
+            <!-- Chuyển QCode / XCode -->
+            <div class="price-tabs" role="tablist" aria-label="Loại mã">
+                <button type="button" class="price-tab active" role="tab" aria-selected="true" data-tab="qcode">
+                    <i class="bi bi-qr-code"></i> QCode <span class="price-tab-count" id="countQcode"></span>
+                </button>
+                <button type="button" class="price-tab" role="tab" aria-selected="false" data-tab="xcode">
+                    <i class="bi bi-upc"></i> XCode <span class="price-tab-count" id="countXcode"></span>
+                </button>
+            </div>
 
             <div class="order-card">
 
@@ -151,26 +139,20 @@
                 ======================== -->
                 <section class="toolbar">
                     <div class="toolbar-left">
-                        <select id="monthFilter" class="form-select" aria-label="Lọc theo tháng (đơn hàng)">
-                            <option value="">Tất cả tháng</option>
-                        </select>
-
-                        <div class="toolbar-project">
-                            <i class="bi bi-kanban" aria-hidden="true"></i>
-                            <select id="projectFilter" class="form-select" aria-label="Lọc theo dự án">
-                                <option value="">Tất cả dự án</option>
-                            </select>
-                        </div>
-
                         <div class="search-box">
                             <i class="bi bi-search"></i>
-                            <input type="text" id="nameFilter" placeholder="Tên sản phẩm..." aria-label="Lọc theo tên sản phẩm">
+                            <input type="text" id="trackingSearch" placeholder="Tìm mã, mô tả, PO No..." aria-label="Tìm trong bảng theo dõi">
                         </div>
 
-                        <div class="search-box search-box-sm">
-                            <i class="bi bi-upc-scan"></i>
-                            <input type="text" id="codeFilter" placeholder="QCode / XCode..." aria-label="Lọc theo QCode / XCode">
-                        </div>
+                        <select id="poFilter" class="form-select" aria-label="Lọc theo PO No">
+                            <option value="">Tất cả PO</option>
+                        </select>
+
+                        <select id="remainFilter" class="form-select" aria-label="Lọc theo số lượng còn lại">
+                            <option value="">Tất cả</option>
+                            <option value="remaining">Còn hàng chưa nhận</option>
+                            <option value="done">Đã nhận đủ (còn lại = 0)</option>
+                        </select>
                     </div>
 
                     <button type="button" class="btn btn-light btn-reset-filter" id="resetFilters">
@@ -183,22 +165,11 @@
                 ======================== -->
                 <section class="table-card">
                     <div class="table-responsive">
-                        <table class="table align-middle order-table order-table-readonly">
+                        <table class="table align-middle order-table order-table-readonly tracking-table">
                             <thead>
-                                <tr>
-                                    <th>Tên sản phẩm</th>
-                                    <th>Tháng</th>
-                                    <th>QCode/XCode</th>
-                                    <th>Mô tả</th>
-                                    <th class="text-end">Số lượng</th>
-                                    <th class="text-end">Đơn giá</th>
-                                    <th class="text-end">Tổng</th>
-                                    <th>Người yêu cầu</th>
-                                    <th>Ngày yêu cầu</th>
-                                    <th>Dự án</th>
-                                </tr>
+                                <tr id="trackingHead"></tr>
                             </thead>
-                            <tbody id="orderTable">
+                            <tbody id="trackingTable">
                                 <!-- Render by JS -->
                             </tbody>
                         </table>
@@ -207,8 +178,8 @@
 
                 <div class="table-footer">
                     <span id="pageInfo" class="text-muted small"></span>
-                    <span class="order-grand-total">Tổng tiền (theo bộ lọc): <strong id="grandTotal">0</strong></span>
-                    <nav aria-label="Phân trang đơn hàng">
+                    <span class="order-grand-total" id="grandTotalBox">Tổng tiền (theo bộ lọc): <strong id="grandTotal">0</strong></span>
+                    <nav aria-label="Phân trang">
                         <ul class="pagination pagination-sm mb-0" id="pagination">
                         </ul>
                     </nav>

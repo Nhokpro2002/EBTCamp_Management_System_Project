@@ -27,40 +27,45 @@ export function getMaterials() {
 }
 
 // =====================================================
-// TEM QR = NHẬP KHO (in lẻ theo 1 mã)
+// NHẬP VẬT TƯ MỚI (tạo mã mới, nhập tay thông số)
 // =====================================================
 
 /**
- * Vật tư để xem trước tem (null nếu mã chưa có trong kho).
+ * Mã đã có trong kho chưa (không phân biệt hoa thường / khoảng trắng hai đầu).
  */
-export async function findPreviewItem(code) {
-    state.previewItem = await inventoryApi.findItemByCode(code);
-    state.missingCode = state.previewItem ? "" : code;
-    return state.previewItem;
+export function findCachedItemByCode(code) {
+    const key = codeKey(code);
+    return state.items.find(item => codeKey(item.code) === key) || null;
 }
 
 /**
- * In tem = nhập kho: cấp số tem + cộng `count` vào stock (ghi cùng một lần),
- * rồi giữ vật tư mới nhất để xem trước lượt in kế tiếp.
+ * Tạo vật tư mới + nhập `quantity` vào kho.
+ * printLabels = true → tạo với stock 0, rồi cấp `quantity` số tem + cộng stock (in tem = nhập kho).
+ * @param {Object} fields name, code, description, brand, model, type, packing_unit
+ * @param {File|null} image
  * @returns {Promise<{ item: Object, labels: string[] }>}
  */
-export async function printLabelsAndAddStock(code, count) {
-    const result = await inventoryApi.reserveLabelSerials(code, count, { addToStock: true });
-    state.previewItem = result.item;
+export async function createNewItem(fields, image, quantity, { printLabels = false } = {}) {
+    // Tra lại trên server ngay trước khi tạo (người khác có thể vừa tạo cùng mã)
+    if (await inventoryApi.findItemByCode(fields.code)) {
+        throw new Error(`Mã "${fields.code}" đã có trong kho. Hãy dùng bảng "Cập nhật tồn kho vật tư có sẵn".`);
+    }
+
+    const formData = new FormData();
+    Object.entries(fields).forEach(([key, value]) => {
+        if (value !== "" && value != null) formData.append(key, value);
+    });
+    formData.append("stock", printLabels ? 0 : quantity);
+    formData.append("auto_increment_id", 0);
+    if (image) formData.append("image", image);
+
+    const created = await inventoryApi.createItem(formData);
+    state.items.push(created);
+    if (!printLabels) return { item: created, labels: [] };
+
+    const result = await inventoryApi.reserveLabelSerials(created.code, quantity, { addToStock: true });
     replaceCachedItem(result.item);
     return result;
-}
-
-// =====================================================
-// TẠO VẬT TƯ MỚI (mã chưa có trong kho)
-// =====================================================
-export async function createMaterial(formData) {
-    const item = await inventoryApi.createItem(formData);
-    state.items.push(item);
-    // Tạo xong → xem trước tem của vật tư này luôn để in
-    state.previewItem = item;
-    state.missingCode = "";
-    return item;
 }
 
 // =====================================================
@@ -160,6 +165,8 @@ export async function readExcelImport(file) {
             currentStock: existing ? Number(existing.stock) || 0 : 0,
             action: existing || isRepeated ? "update" : "create",
             isRepeated,
+            // Mặc định KHÔNG in tem; người dùng tick dòng nào thì dòng đó mới in
+            printLabels: false,
             status: "ready"
         };
     });
@@ -181,15 +188,27 @@ export function getReadyRows() {
 }
 
 /**
+ * Tick / bỏ tick "In tem" của 1 dòng (index trong file) hoặc mọi dòng hợp lệ (index = null).
+ */
+export function setRowPrintLabels(index, checked) {
+    const rows = state.excelImport?.rows ?? [];
+    (index === null ? rows : [rows[index]])
+        .filter(row => row?.status === "ready")
+        .forEach(row => { row.printLabels = Boolean(checked); });
+}
+
+/**
  * Tổng hợp để hiển thị + kiểm tra trước khi in.
  */
 export function getExcelTotals() {
     const rows = state.excelImport?.rows ?? [];
     const ready = rows.filter(row => row.status === "ready");
-    const labelCount = ready.reduce((sum, row) => sum + row.labelCount, 0);
+    const printRows = ready.filter(row => row.printLabels);
+    const labelCount = printRows.reduce((sum, row) => sum + row.labelCount, 0);
     return {
         total: rows.length,
         ready: ready.length,
+        printRows: printRows.length,
         create: ready.filter(row => row.action === "create").length,
         update: ready.filter(row => row.action === "update").length,
         invalid: rows.filter(row => row.status === "invalid").length,
@@ -236,10 +255,13 @@ export async function importExcelAndReserveLabels(onProgress = () => { }) {
             };
             if (row.description) fields.description = row.description;   // ô trống → giữ mô tả cũ
 
-            const result = await inventoryApi.reserveLabelSerials(row.targetCode, row.labelCount, {
-                addToStock: true,
-                fields
-            });
+            // Tick "In tem": cấp số tem + cộng stock (như cũ). Không tick: chỉ cộng stock.
+            const result = row.printLabels
+                ? await inventoryApi.reserveLabelSerials(row.targetCode, row.labelCount, {
+                    addToStock: true,
+                    fields
+                })
+                : await addStockWithoutLabels(row.targetCode, row.labelCount, fields);
             replaceCachedItem(result.item);
 
             Object.assign(row, {
@@ -261,6 +283,122 @@ export async function importExcelAndReserveLabels(onProgress = () => { }) {
 
     return { labels, doneRows, errors };
 }
+
+/**
+ * Cộng stock (cùng số lượng như khi in tem) + cập nhật thông tin vật tư, không cấp số tem.
+ * Đọc lại bản ghi mới nhất ngay trước khi ghi (mã lặp trong file cộng dồn đúng).
+ * @returns {Promise<{ item: Object, labels: string[] }>}
+ */
+async function addStockWithoutLabels(code, quantity, fields) {
+    const latest = await inventoryApi.findItemByCode(code);
+    if (!latest) throw new Error(`Mã "${code}" chưa có trong kho.`);
+    const item = await inventoryApi.updateItem(latest.id, {
+        ...fields,
+        stock: (Number(latest.stock) || 0) + quantity
+    });
+    return { item, labels: [] };
+}
+
+// =====================================================
+// CẬP NHẬT TỒN KHO VẬT TƯ CÓ SẴN (tìm kiếm + sửa trực tiếp stock)
+// =====================================================
+
+// Từ đồng nghĩa Việt / Anh → 1 từ chuẩn (áp dụng cho cả từ khóa và dữ liệu vật tư)
+const SEARCH_SYNONYMS = [
+    [/\b(ro ?le|relay)\b/g, "relay"],
+    [/\btiep diem\b/g, "contact"],
+    [/\bcam bien\b/g, "sensor"],
+    [/\bbien tan\b/g, "inverter"],
+    [/\bbo nguon|nguon to ong|nguon\b/g, "psu"],
+    [/\bbien ap\b/g, "transformer"],
+    [/\bbien dong\b/g, "ct"],
+    [/\baptomat|cau dao\b/g, "breaker"],
+    [/\b(mcb|mccb|elcb)\b/g, "breaker $1"],
+    [/\bden bao\b/g, "pilot light"],
+    [/\bnut nhan\b/g, "push button"],
+    [/\bcong tac hanh trinh\b/g, "limit switch"],
+    [/\bdung khan( cap)?\b/g, "emergency stop"],
+    [/\bcau dau( day)?\b/g, "terminal block"],
+    [/\bquat\b/g, "fan"],
+    [/\bday cap|cap dien\b/g, "cable"],
+    [/\bmang di day|mang\b/g, "duct"],
+    [/\bdong co\b/g, "motor"],
+    [/\bman hinh\b/g, "hmi"]
+];
+
+function normalizeSearch(value) {
+    let text = String(value ?? "")
+        .normalize("NFD")
+        .replace(/[̀-ͯ]/g, "")
+        .replace(/đ/gi, "d")
+        .toLowerCase()
+        .replace(/[^a-z0-9/.+-]+/g, " ");
+    SEARCH_SYNONYMS.forEach(([pattern, replacement]) => { text = text.replace(pattern, replacement); });
+    return ` ${text.replace(/\s+/g, " ").trim()} `;
+}
+
+/**
+ * Tìm vật tư tương đương theo tên / mô tả / model / hãng / loại / mã
+ * (không phân biệt dấu, hiểu từ đồng nghĩa: "rơ le" = "relay", "tiếp điểm" = "contact"...).
+ * Không cần khớp hết mọi từ: xếp theo số từ khớp, ưu tiên khớp trong tên.
+ * @returns {Object[]} tối đa `limit` vật tư
+ */
+export function searchSimilarItems(keyword, limit = 8) {
+    const words = [...new Set(normalizeSearch(keyword).trim().split(" ").filter(Boolean))];
+    if (!words.length) return [];
+    // Từ ngắn (VD "2", "c") chỉ tính khi khớp nguyên từ
+    const matches = (text, word) => word.length >= 3 ? text.includes(word) : text.includes(` ${word} `) || text.includes(` ${word}`);
+    const minMatches = words.length <= 2 ? words.length : Math.ceil(words.length / 2);
+
+    return state.items
+        .map(item => {
+            const name = normalizeSearch(item.name);
+            const code = normalizeSearch(item.code);
+            const haystack = [item.name, item.code, item.description, item.model, item.brand, item.type, item.packing_unit]
+                .map(normalizeSearch)
+                .join(" ");
+            const matched = words.filter(word => matches(haystack, word));
+            if (matched.length < minMatches) return null;
+            const score = matched.length * 3 +
+                matched.filter(word => matches(name, word)).length * 2 +
+                matched.filter(word => matches(code, word)).length;
+            return { item, score };
+        })
+        .filter(Boolean)
+        .sort((a, b) => b.score - a.score || String(a.item.name || "").localeCompare(String(b.item.name || ""), "vi"))
+        .slice(0, limit)
+        .map(entry => entry.item);
+}
+
+export function findCachedItem(id) {
+    return state.items.find(item => item.id === id) || null;
+}
+
+/**
+ * Cộng `quantity` vào tồn kho hiện tại của vật tư (theo mã code), kèm sửa các field khác (VD packing_unit).
+ * Đọc lại tồn kho mới nhất ngay trước khi ghi để không đè số người khác vừa nhập / xuất.
+ * printLabels = true → cấp `quantity` số tem + cộng stock trong cùng một lần ghi.
+ * quantity = 0 → chỉ ghi `fields`.
+ * @returns {Promise<{ item: Object, oldStock: number, labels: string[] }>}
+ */
+export async function addStockToItem(item, quantity, { printLabels = false, fields = {} } = {}) {
+    const latest = await inventoryApi.findItemByCode(item.code);
+    if (!latest) throw new Error(`Không tìm thấy mã "${item.code}" trong kho.`);
+    const oldStock = Number(latest.stock) || 0;
+
+    if (quantity > 0 && printLabels) {
+        const result = await inventoryApi.reserveLabelSerials(latest.code, quantity, { addToStock: true, fields });
+        replaceCachedItem(result.item);
+        return { ...result, oldStock };
+    }
+
+    const data = { ...fields };
+    if (quantity > 0) data.stock = oldStock + quantity;
+    const updated = await inventoryApi.updateItem(latest.id, data);
+    replaceCachedItem(updated);
+    return { item: updated, oldStock, labels: [] };
+}
+
 
 function replaceCachedItem(item) {
     const index = state.items.findIndex(cached => cached.id === item.id);

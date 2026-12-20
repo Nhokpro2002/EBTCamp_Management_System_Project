@@ -10,5 +10,10 @@ export const inventoryItemPageMessage = {
     stockInvalid: "Stock phải là số nguyên từ 0 trở lên",
     updateFailed: "Giá trị không hợp lệ",
 
+    imageUpdated: "Đã cập nhật ảnh vật tư",
+    imageFailed: "Không thể tải ảnh lên",
+    imageInvalid: "Vui lòng chọn file ảnh",
+    imageTooLarge: "Ảnh quá lớn (tối đa 5MB)",
+
     lookupFailed: "Không tra cứu được mã này. Vui lòng thử lại.",
 }

@@ -19,6 +19,9 @@ export const orderPageMessage = {
     createQuantityInvalid: "Số lượng phải lớn hơn 0.",
     createPriceInvalid: "Đơn giá không được âm.",
 
+    markOrderedSuccess: "Đã đánh dấu đã đặt hàng.",
+    markOrderedFailed: "Không thể cập nhật trạng thái.",
+
     invalidRow: "Số lượng và đơn giá không được âm.",
     noItemsSelected: "Hãy chọn ít nhất một dòng.",
     noItemsToExport: "Không có vật tư nào để xuất.",

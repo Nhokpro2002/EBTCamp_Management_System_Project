@@ -18,20 +18,6 @@ export const IMAGE_FIELDS = {
     cover: "background_image"
 };
 
-// Giống trang Register
-export const POSITION_OPTIONS = [
-    "Part Leader",
-    "Senior Engineer",
-    "Purchasing",
-    "Technician",
-    "Unit Leader",
-    "Engineer",
-    "Mechanical",
-    "Electric",
-    "Program",
-    "Robot"
-];
-
 // Giống quy tắc mật khẩu ở trang Register
 export const PASSWORD_RULES = [
     { key: "length", label: "8–30 ký tự", test: value => value.length >= 8 && value.length <= 30 },
@@ -124,14 +110,6 @@ export async function uploadUserImage(kind, file) {
     payload.append(IMAGE_FIELDS[kind], file);
 
     const updatedRecord = await updateRecord(USERS_COLLECTION, state.user.id, payload);
-    return saveUser(updatedRecord);
-}
-
-// =====================================================
-// POSITION
-// =====================================================
-export async function updatePositions(positions) {
-    const updatedRecord = await updateRecord(USERS_COLLECTION, state.user.id, { position: positions });
     return saveUser(updatedRecord);
 }
 

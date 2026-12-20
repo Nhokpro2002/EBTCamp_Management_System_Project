@@ -41,6 +41,8 @@
                         <ul class="report-submenu">
                             <li><a href="order.html"><i class="bi bi-cart-plus"></i> Tạo đơn hàng</a></li>
                             <li><a href="order-tracking.html"><i class="bi bi-clipboard-data"></i> Theo dõi đơn hàng</a></li>
+                            <li><a href="purchase-history.html"><i class="bi bi-clock-history"></i> Lịch sử mua hàng</a></li>
+                            <li><a href="price-list.html"><i class="bi bi-tags"></i> Bảng giá</a></li>
                         </ul>
                     </details>
                 </li>
@@ -63,6 +65,7 @@
                         </ul>
                     </details>
                 </li>
+                <li class="menu-role-only" data-requires-role="part leader" hidden><a href="user-management.html"><i class="bi bi-people"></i> Quản lý người dùng</a></li>
                 <li><a href="#"><i class="bi bi-gear"></i> Cài đặt</a></li>
             </ul>
 
@@ -80,7 +83,7 @@
             <header class="topbar">
                 <p class="breadcrumb-text">Tài khoản <i class="bi bi-chevron-right"></i> Hồ sơ</p>
                 <h2>Hồ sơ của tôi</h2>
-                <p class="topbar-subtitle">Quản lý ảnh, chức vụ và mật khẩu của bạn.</p>
+                <p class="topbar-subtitle">Quản lý ảnh và mật khẩu của bạn.</p>
             </header>
 
             <!-- ===== Ảnh nền + avatar + tên ===== -->
@@ -146,27 +149,6 @@
                 </section>
 
                 <div class="profile-stack">
-
-                    <!-- ===== Position ===== -->
-                    <section class="profile-panel" aria-labelledby="position-heading">
-                        <header class="panel-header">
-                            <i class="bi bi-briefcase" aria-hidden="true"></i>
-                            <h3 id="position-heading">Chức vụ</h3>
-                        </header>
-                        <form id="position-form">
-                            <p class="panel-hint" id="position-hint">
-                                Chọn một hoặc nhiều chức vụ. Thông báo issue được gửi dựa theo các chức vụ này.
-                            </p>
-                            <div class="position-options" id="position-options" role="group"
-                                aria-labelledby="position-heading"></div>
-                            <div class="form-actions">
-                                <button type="button" class="btn btn-light" id="resetPositionBtn" disabled>Đặt lại</button>
-                                <button type="submit" class="btn btn-primary" id="savePositionBtn" disabled>
-                                    <i class="bi bi-check-lg" aria-hidden="true"></i> Lưu chức vụ
-                                </button>
-                            </div>
-                        </form>
-                    </section>
 
                     <!-- ===== Password ===== -->
                     <section class="profile-panel" aria-labelledby="password-heading">

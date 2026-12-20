@@ -1,12 +1,14 @@
 export const importState = {
-    // Toàn bộ vật tư — gợi ý mã ở ô tạo tem
+    // Toàn bộ vật tư (bảng "Cập nhật tồn kho vật tư có sẵn", kiểm tra trùng mã khi tạo mới)
     items: [],
 
-    // Vật tư đang xem trước tem (tính dải số khi đổi số tem mà không gọi lại API)
-    previewItem: null,
+    // Bảng cập nhật tồn kho: từ khóa tìm kiếm + trang đang xem
+    stockSearch: "",
+    stockPage: 1,
+    stockPageSize: 10,
 
-    // Mã vừa tra mà chưa có trong kho → dùng để điền sẵn form tạo vật tư mới
-    missingCode: "",
+    // Không có chức vụ Purchasing → chỉ xem (khóa mọi thao tác ghi)
+    readOnly: false,
 
     // File Excel vừa đọc: { fileName, sheetName, hasDescription, hasPackSize,
     //   rows: [{ rowNumber, name, code, description, quantity, packSize, labelCount, action, status, ... }] }

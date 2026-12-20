@@ -7,9 +7,6 @@ export const userPageMessage = {
     coverUpdated: "Đã cập nhật ảnh bìa",
     imageFailed: "Không thể cập nhật ảnh.",
 
-    positionRequired: "Hãy chọn ít nhất một chức vụ.",
-    positionUpdated: "Đã cập nhật chức vụ",
-    positionFailed: "Không thể cập nhật chức vụ.",
 
     passwordMismatch: "Mật khẩu mới và mật khẩu xác nhận không khớp.",
     passwordWeak: "Mật khẩu mới chưa đáp ứng yêu cầu.",

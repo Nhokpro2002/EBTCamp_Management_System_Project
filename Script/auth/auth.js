@@ -221,7 +221,95 @@
         });
     }
 
+    // ---------- Menu con trên sidebar: hiện sang bên phải (không đẩy layout xuống) ----------
+
+    const FLYOUT_GAP = 6;
+    const VIEWPORT_MARGIN = 8;
+
+    /**
+     * Đặt menu con ngay bên phải sidebar, ngang hàng với mục cha;
+     * gần đáy màn hình thì đẩy lên để không bị tràn.
+     */
+    function positionFlyout(group) {
+        const submenu = group.querySelector(".report-submenu");
+        const summary = group.querySelector("summary");
+        const sidebar = group.closest("aside, .sidebar");
+        if (!submenu || !summary) return;
+
+        const summaryRect = summary.getBoundingClientRect();
+        const left = (sidebar ? sidebar.getBoundingClientRect().right : summaryRect.right) + FLYOUT_GAP;
+        const maxTop = window.innerHeight - submenu.offsetHeight - VIEWPORT_MARGIN;
+
+        submenu.style.left = `${left}px`;
+        submenu.style.top = `${Math.max(VIEWPORT_MARGIN, Math.min(summaryRect.top, maxTop))}px`;
+    }
+
+    function setupFlyoutMenus() {
+        const groups = [...document.querySelectorAll(".menu details.menu-report")];
+        if (!groups.length) return;
+
+        const closeAll = (except = null) => {
+            groups.forEach(group => {
+                if (group !== except) group.open = false;
+            });
+        };
+
+        groups.forEach(group => {
+            group.classList.add("menu-flyout");
+            group.open = false;
+            // Nhóm chứa trang đang mở → tô sáng mục cha (thay cho việc mở sẵn)
+            group.classList.toggle("is-current", Boolean(group.querySelector('[aria-current="page"]')));
+
+            group.addEventListener("toggle", () => {
+                if (!group.open) return;
+                closeAll(group);
+                positionFlyout(group);
+            });
+        });
+
+        // Bấm ra ngoài / Esc / cuộn / đổi kích thước → đóng
+        document.addEventListener("click", event => {
+            if (!event.target.closest(".menu details.menu-report")) closeAll();
+        });
+        document.addEventListener("keydown", event => {
+            if (event.key !== "Escape") return;
+            const openGroup = groups.find(group => group.open);
+            if (!openGroup) return;
+            closeAll();
+            openGroup.querySelector("summary")?.focus();
+        });
+        window.addEventListener("resize", () => closeAll());
+        document.addEventListener("scroll", () => {
+            groups.filter(group => group.open).forEach(positionFlyout);
+        }, true);
+    }
+
+    // ---------- Mục menu theo role ----------
+    // <li data-requires-role="part leader" hidden> → chỉ hiện khi user có role đó.
+    // Chỉ là ẩn / hiện giao diện; quyền thật do API Rules của PocketBase quyết định.
+
+    function getSessionRoles() {
+        try {
+            const user = JSON.parse(sessionStorage.getItem("user") || "null");
+            const position = user?.position;
+            const roles = Array.isArray(position) ? position : String(position || "").split(",");
+            return roles.map(role => String(role).trim().toLowerCase()).filter(Boolean);
+        } catch {
+            return [];
+        }
+    }
+
+    function setupRoleMenus() {
+        const roles = getSessionRoles();
+        document.querySelectorAll("[data-requires-role]").forEach(element => {
+            const required = element.dataset.requiresRole.split(",").map(role => role.trim().toLowerCase());
+            element.hidden = !required.some(role => roles.includes(role));
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
+        setupRoleMenus();
+        setupFlyoutMenus();
         document.querySelectorAll("a.sidebar-user").forEach(setupUserMenu);
 
         import(DATE_INPUT_MODULE_URL).catch(error =>

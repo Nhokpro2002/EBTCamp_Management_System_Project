@@ -48,6 +48,30 @@ export function initEvent() {
     initSelectionEvents();
     initScanFilterEvents();
     initPackingUnitEvents();
+    initImageUploadEvents();
+}
+
+// =====================================================
+// TẢI ẢNH VẬT TƯ: bấm vào ô ảnh → chọn file → lưu ngay
+// =====================================================
+function initImageUploadEvents() {
+    const tbody = document.getElementById("inventoryTable");
+
+    tbody.addEventListener("change", async event => {
+        const input = event.target.closest(".thumb-input");
+        if (!input) return;
+
+        const file = input.files?.[0];
+        input.value = "";   // chọn lại cùng file vẫn bắt được change
+        const label = input.closest(".thumb-upload");
+        const itemID = input.closest("tr")?.dataset.itemId;
+        if (!file || !itemID || label.classList.contains("is-uploading")) return;
+
+        ui.refreshThumbCell(label, null, true);
+        const updated = await service.uploadItemImage(itemID, file);
+        label.classList.remove("is-uploading");
+        if (updated) ui.refreshThumbCell(label, updated);
+    });
 }
 
 // =====================================================
@@ -73,7 +97,7 @@ function initPackingUnitEvents() {
     // focusout nổi bọt lên tbody (blur thì không)
     tbody.addEventListener("focusout", async event => {
         const input = event.target.closest(".inline-edit-input");
-        if (!input || input.disabled) return;
+        if (!input || input.disabled || input.readOnly) return;
 
         const field = input.dataset.field;
         const parsed = service.parseInlineValue(field, input.value);
@@ -202,6 +226,21 @@ function initSelectionEvents() {
 
     document.getElementById("btnClearSelection").addEventListener("click", () => {
         ui.setAllRowsChecked(false);
+    });
+
+    document.getElementById("btnViewDetail").addEventListener("click", () => {
+        const [itemID] = ui.getSelectedItemIDs();
+        const item = [...(inventoryVariable.scanItems || []), ...inventoryVariable.inventoryItemFull]
+            .find(entry => entry.id === itemID);
+        if (!item) return;
+
+        ui.showItemDetail(item);
+        service.loadPurchaseByMonth(item)
+            .then(history => ui.renderPurchaseHistory(item.id, history))
+            .catch(error => {
+                console.error("Failed to load purchase history.", error);
+                ui.renderPurchaseHistory(item.id, null);
+            });
     });
 
     document.getElementById("btnDeleteSelected").addEventListener("click", async () => {

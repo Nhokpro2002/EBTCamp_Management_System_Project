@@ -4,11 +4,12 @@
 import * as ui from "./ui.js";
 import * as service from "./service.js";
 import * as utils from "../utils/utils.js";
+import { showInventoryItemPopup } from "../services/item-popup.js";
 
 import { orderPageState } from "./state.js";
 import { orderPageMessage } from "./message.js";
 
-const NUMBER_FIELDS = new Set(["order_quantity", "unit_price"]);
+const NUMBER_FIELDS = new Set(["order_quantity"]);
 
 export function initEvents({ onCreateMonthOrder }) {
     initFilterEvents();
@@ -40,7 +41,8 @@ export function bindFilterInputs(onChange = applyFilters) {
         ["projectFilter", "change", "project", value => value],
         ["monthFilter", "change", "order", value => value],
         ["nameFilter", "input", "name", normalizeText],
-        ["codeFilter", "input", "code", normalizeText]
+        ["codeFilter", "input", "code", normalizeText],
+        ["statusFilter", "change", "status", value => value]
     ];
 
     inputs.forEach(([id, event, key, transform]) => {
@@ -52,7 +54,7 @@ export function bindFilterInputs(onChange = applyFilters) {
     });
 
     document.getElementById("resetFilters")?.addEventListener("click", () => {
-        Object.assign(filters, { order: "", project: "", name: "", code: "" });
+        Object.assign(filters, { order: "", project: "", name: "", code: "", status: "" });
         inputs.forEach(([id]) => {
             const element = document.getElementById(id);
             if (element) element.value = "";
@@ -127,6 +129,40 @@ function initTableEvents() {
 
     document.getElementById("btnClearSelection").addEventListener("click", () => {
         ui.setAllRowsChecked(false);
+    });
+
+    // Chọn đúng 1 dòng → "Xem chi tiết": ảnh + thông số vật tư (tra Inventory_Items theo mã)
+    document.getElementById("viewItemDetail")?.addEventListener("click", () => {
+        const [item] = getSelectedItems();
+        if (item) showOrderItemDetail(item);
+    });
+}
+
+function showOrderItemDetail(item) {
+    const code = String(item.code || "").trim();
+    // Dòng gắn relation inventory_item → dùng luôn dữ liệu kho đã tải; không có thì tra theo mã
+    const knownItem = orderPageState.inventory.find(entry => entry.id === item.inventory_item) ||
+        (code && orderPageState.inventory.find(entry => String(entry.code || "").trim() === code)) ||
+        null;
+    const escape = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+    const currency = service.getItemCurrency(item);
+    const quantity = Number(item.order_quantity) || 0;
+    const unitPrice = Number(item.unit_price) || 0;
+
+    showInventoryItemPopup(code, {
+        item: knownItem,
+        extraTitle: "Dòng đặt hàng",
+        extraRows: [
+            ["Tên trong đơn", escape(item.name)],
+            ["Số lượng đặt", `<b>${quantity.toLocaleString("en-US")}</b>`],
+            // formatPrice trả về HTML (số + <small> tiền tệ), số đã được định dạng sẵn
+            ["Đơn giá", unitPrice ? ui.formatPrice(unitPrice, currency) : ""],
+            ["Thành tiền", unitPrice ? `<b>${ui.formatPrice(quantity * unitPrice, currency)}</b>` : ""],
+            ["Dự án", escape(service.getProjectName(item))],
+            ["Người yêu cầu", escape(service.getRequesterName(item))]
+        ]
     });
 }
 
@@ -213,21 +249,77 @@ function initActionEvents() {
 }
 
 // =====================================================
-// THÊM VẬT TƯ VÀO ĐƠN (modal)
+// THÊM VẬT TƯ VÀO ĐƠN: cửa sổ danh sách kho, chọn nhiều
+//   - Tích chọn vật tư (giữ lựa chọn khi tìm kiếm / chuyển trang), nhập số lượng từng dòng
+//   - Đơn giá + tiền tệ tự lấy từ bảng giá X_Code / Q_Code theo mã
 // =====================================================
+
+const PICKER_PAGE_SIZE = 10;
+
+const picker = {
+    query: "",
+    onlySelected: false,
+    page: 1,
+    // id vật tư → số lượng
+    selected: new Map()
+};
 
 function todayISO() {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-function findInventoryByLabel(label) {
-    const text = label.trim();
-    if (!text) return null;
-    return orderPageState.inventory.find(item => ui.getInventoryLabel(item) === text) ||
-        // Gõ đúng mã code cũng nhận
-        orderPageState.inventory.find(item => item.code && item.code.toLowerCase() === text.toLowerCase()) ||
-        null;
+function findInventoryItem(id) {
+    return orderPageState.inventory.find(item => item.id === id);
+}
+
+function getPickerList() {
+    const query = picker.query;
+    return orderPageState.inventory.filter(item =>
+        (!picker.onlySelected || picker.selected.has(item.id)) &&
+        (!query || [item.name, item.code, item.description]
+            .some(value => String(value ?? "").toLowerCase().includes(query)))
+    );
+}
+
+function getSelections() {
+    return [...picker.selected.entries()]
+        .map(([id, order_quantity]) => ({ item: findInventoryItem(id), order_quantity }))
+        .filter(selection => selection.item);
+}
+
+function renderPicker() {
+    const list = getPickerList();
+    const totalPages = Math.max(1, Math.ceil(list.length / PICKER_PAGE_SIZE));
+    picker.page = Math.min(Math.max(1, picker.page), totalPages);
+    const start = (picker.page - 1) * PICKER_PAGE_SIZE;
+    const pageItems = list.slice(start, start + PICKER_PAGE_SIZE);
+
+    ui.renderPickerRows(pageItems, picker.selected);
+    ui.renderPickerPagination({
+        page: picker.page,
+        totalPages,
+        first: list.length ? start + 1 : 0,
+        last: Math.min(start + PICKER_PAGE_SIZE, list.length),
+        total: list.length
+    });
+    ui.setPickerCheckAll(pageItems.map(item => item.id), picker.selected);
+    ui.renderPickerSummary(getSelections());
+}
+
+function setSelected(row, checked) {
+    const id = row.dataset.id;
+    const quantityInput = row.querySelector(".picker-quantity");
+    if (checked) {
+        const quantity = Math.max(1, Math.floor(Number(quantityInput.value) || 1));
+        picker.selected.set(id, quantity);
+        quantityInput.value = quantity;
+    } else {
+        picker.selected.delete(id);
+    }
+    quantityInput.disabled = !checked;
+    row.classList.toggle("is-selected", checked);
+    row.querySelector(".picker-check").checked = checked;
 }
 
 function initAddItemEvents() {
@@ -235,64 +327,98 @@ function initAddItemEvents() {
     const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
     const form = document.getElementById("createOrderForm");
     const field = id => document.getElementById(id);
-
-    const updateTotal = () => {
-        const total = (Number(field("createQuantity").value) || 0) * (Number(field("createUnitPrice").value) || 0);
-        field("createTotal").textContent = ui.formatMoney(total);
-    };
-
-    const updateItemInfo = () => {
-        const item = findInventoryByLabel(field("createItem").value);
-        field("createItem").classList.remove("is-invalid");
-        field("createItemInfo").textContent = item
-            ? `${item.description || "Không có mô tả"} · Tồn kho: ${Number(item.stock) || 0}`
-            : "Chọn một vật tư có sẵn trong kho.";
-    };
+    const tbody = field("pickerTable");
 
     field("btnAddItem").addEventListener("click", () => {
         if (!orderPageState.monthOrder) return;
 
-        form.reset();
+        picker.query = "";
+        picker.onlySelected = false;
+        picker.page = 1;
+        picker.selected.clear();
+        field("pickerSearch").value = "";
+        field("pickerOnlySelected").checked = false;
         form.querySelectorAll(".is-invalid").forEach(element => element.classList.remove("is-invalid"));
 
         // Mặc định: dự án đang lọc, người đang đăng nhập, hôm nay
         field("createProject").value = orderPageState.filters.project;
         const currentUserID = service.getCurrentUserID();
-        if (orderPageState.users.some(user => user.id === currentUserID)) {
-            field("createRequester").value = currentUserID;
-        }
+        field("createRequester").value = orderPageState.users.some(user => user.id === currentUserID) ? currentUserID : "";
         field("createRequestDate").value = todayISO();
-        updateItemInfo();
-        updateTotal();
+
+        renderPicker();
         modal.show();
     });
+    modalElement.addEventListener("shown.bs.modal", () => field("pickerSearch").focus());
 
-    modalElement.addEventListener("shown.bs.modal", () => field("createItem").focus());
-    field("createItem").addEventListener("input", updateItemInfo);
-    field("createQuantity").addEventListener("input", updateTotal);
-    field("createUnitPrice").addEventListener("input", updateTotal);
+    // Tìm kiếm / chỉ hiện đã chọn / phân trang
+    field("pickerSearch").addEventListener("input", event => {
+        picker.query = event.target.value.trim().toLowerCase();
+        picker.page = 1;
+        renderPicker();
+    });
+    field("pickerOnlySelected").addEventListener("change", event => {
+        picker.onlySelected = event.target.checked;
+        picker.page = 1;
+        renderPicker();
+    });
+    field("pickerPagination").addEventListener("click", event => {
+        const button = event.target.closest("[data-picker-page]");
+        if (!button) return;
+        picker.page = Number(button.dataset.pickerPage);
+        renderPicker();
+    });
+
+    // Tích chọn 1 dòng / tất cả dòng của trang
+    tbody.addEventListener("change", event => {
+        const row = event.target.closest("tr[data-id]");
+        if (!row) return;
+        if (event.target.matches(".picker-check")) {
+            setSelected(row, event.target.checked);
+            ui.setPickerCheckAll([...tbody.querySelectorAll("tr[data-id]")].map(tr => tr.dataset.id), picker.selected);
+            ui.renderPickerSummary(getSelections());
+        }
+    });
+    field("pickerCheckAll").addEventListener("change", event => {
+        tbody.querySelectorAll("tr[data-id]").forEach(row => setSelected(row, event.target.checked));
+        ui.renderPickerSummary(getSelections());
+    });
+
+    // Bấm vào chỗ trống trên dòng cũng chọn / bỏ chọn
+    tbody.addEventListener("click", event => {
+        if (event.target.closest("input, button, a, label")) return;
+        const row = event.target.closest("tr[data-id]");
+        if (!row) return;
+        setSelected(row, !picker.selected.has(row.dataset.id));
+        ui.setPickerCheckAll([...tbody.querySelectorAll("tr[data-id]")].map(tr => tr.dataset.id), picker.selected);
+        ui.renderPickerSummary(getSelections());
+    });
+
+    // Số lượng từng dòng
+    tbody.addEventListener("input", event => {
+        if (!event.target.matches(".picker-quantity")) return;
+        const row = event.target.closest("tr[data-id]");
+        if (!picker.selected.has(row.dataset.id)) return;
+        const quantity = Number(event.target.value);
+        event.target.classList.toggle("is-invalid", !(Number.isInteger(quantity) && quantity > 0));
+        picker.selected.set(row.dataset.id, quantity);
+        ui.renderPickerSummary(getSelections());
+    });
 
     form.addEventListener("submit", async event => {
         event.preventDefault();
 
-        const data = {
-            item: findInventoryByLabel(field("createItem").value),
+        const common = {
             project: field("createProject").value,
-            order_quantity: Number(field("createQuantity").value),
-            unit_price: Number(field("createUnitPrice").value),
             requester: field("createRequester").value,
             request_date: field("createRequestDate").value
         };
-
         const checks = [
-            [!data.item, "createItem", orderPageMessage.createItemRequired],
-            [!data.project, "createProject", orderPageMessage.createProjectRequired],
-            [!(data.order_quantity > 0), "createQuantity", orderPageMessage.createQuantityInvalid],
-            [!(data.unit_price >= 0) || field("createUnitPrice").value === "", "createUnitPrice", orderPageMessage.createPriceInvalid],
-            [!data.requester, "createRequester", orderPageMessage.createRequesterRequired],
-            [!data.request_date, "createRequestDate", orderPageMessage.createDateRequired]
+            [!common.project, "createProject", orderPageMessage.createProjectRequired],
+            [!common.requester, "createRequester", orderPageMessage.createRequesterRequired],
+            [!common.request_date, "createRequestDate", orderPageMessage.createDateRequired]
         ];
-        form.querySelectorAll(".is-invalid").forEach(element => element.classList.remove("is-invalid"));
+        form.querySelectorAll(".picker-common .is-invalid").forEach(element => element.classList.remove("is-invalid"));
         const failedChecks = checks.filter(([failed]) => failed);
         if (failedChecks.length) {
             failedChecks.forEach(([, id]) => field(id).classList.add("is-invalid"));
@@ -300,31 +426,63 @@ function initAddItemEvents() {
             return;
         }
 
-        if (service.findDuplicateItem(data)) {
-            const confirmation = await Swal.fire({
+        let selections = getSelections();
+        if (!selections.length) {
+            utils.showWarning(orderPageMessage.createItemRequired);
+            return;
+        }
+        const badQuantity = selections.find(({ order_quantity }) => !(Number.isInteger(order_quantity) && order_quantity > 0));
+        if (badQuantity) {
+            utils.showWarning(`${orderPageMessage.createQuantityInvalid} (${badQuantity.item.name})`);
+            return;
+        }
+
+        // Vật tư đã có trong đơn cho dự án này → hỏi thêm dòng mới hay bỏ qua
+        const duplicates = selections.filter(({ item }) => service.findDuplicateItem({ item, project: common.project }));
+        if (duplicates.length) {
+            const answer = await Swal.fire({
                 icon: "question",
-                title: "Vật tư đã có trong đơn",
-                text: `Đơn hàng tháng này đã có "${data.item.name}" cho dự án này. Vẫn thêm dòng mới?`,
+                title: `${duplicates.length} vật tư đã có trong đơn của dự án này`,
+                html: `<div class="text-start small">${duplicates.slice(0, 8).map(({ item }) => `• ${ui.escapeHTML(item.name)}`).join("<br>")}${duplicates.length > 8 ? "<br>…" : ""}</div>`,
+                showDenyButton: true,
                 showCancelButton: true,
-                confirmButtonText: "Vẫn thêm",
-                cancelButtonText: "Hủy"
+                confirmButtonText: "Vẫn thêm dòng mới",
+                denyButtonText: "Bỏ qua vật tư trùng",
+                cancelButtonText: "Quay lại"
             });
-            if (!confirmation.isConfirmed) return;
+            if (answer.isDismissed) return;
+            if (answer.isDenied) {
+                const duplicateIDs = new Set(duplicates.map(({ item }) => item.id));
+                selections = selections.filter(({ item }) => !duplicateIDs.has(item.id));
+                if (!selections.length) return;
+            }
         }
 
         const submitButton = field("createOrderSubmit");
         submitButton.disabled = true;
         try {
-            await service.addItem(data);
-            utils.showSuccess(orderPageMessage.addItemSuccess);
-            modal.hide();
-            service.filterItems();
-            ui.renderTable();
+            const { added, failed } = await service.addItems(selections, common);
+            if (added.length) {
+                modal.hide();
+                service.filterItems();
+                ui.renderTable();
+            }
+            const missingPrice = added.filter(item => !(Number(item.unit_price) > 0)).length;
+            if (failed.length) {
+                await Swal.fire({
+                    icon: added.length ? "warning" : "error",
+                    title: added.length ? `Đã thêm ${added.length}, lỗi ${failed.length} vật tư` : orderPageMessage.addItemFailed,
+                    html: `<div class="text-start small">${failed.slice(0, 8).map(({ item, message }) => `• ${ui.escapeHTML(item.name)}: ${ui.escapeHTML(message)}`).join("<br>")}</div>`
+                });
+            } else {
+                utils.showSuccess(`Đã thêm ${added.length} vật tư vào đơn hàng.` +
+                    (missingPrice ? ` ${missingPrice} vật tư chưa có giá trong bảng giá.` : ""));
+            }
         } catch (error) {
-            console.error("Failed to add order item.", error);
+            console.error("Failed to add order items.", error);
             utils.showError(orderPageMessage.addItemFailed);
         } finally {
-            submitButton.disabled = false;
+            ui.renderPickerSummary(getSelections());
         }
     });
 }

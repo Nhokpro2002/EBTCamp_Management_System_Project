@@ -10,7 +10,6 @@ import { userPageMessage as message } from "./messages.js";
 export function bindProfileEvents() {
     bindImageUpload("avatar", "changeAvatarBtn", "avatar-file");
     bindImageUpload("cover", "changeCoverBtn", "cover-file");
-    bindPositionForm();
     bindPasswordForm();
 }
 
@@ -59,58 +58,6 @@ function bindImageUpload(kind, buttonID, inputID) {
             URL.revokeObjectURL(previewUrl);
         }
     });
-}
-
-// =====================================================
-// POSITION
-// =====================================================
-function bindPositionForm() {
-    const form = document.getElementById("position-form");
-    const saveButton = document.getElementById("savePositionBtn");
-
-    const getSavedPositions = () => [...service.getPositions(state.user)].sort();
-
-    const updateState = () => {
-        const selected = ui.getSelectedPositions();
-        ui.setPositionFormState({
-            isDirty: JSON.stringify([...selected].sort()) !== JSON.stringify(getSavedPositions()),
-            isValid: selected.length > 0
-        });
-    };
-
-    form.addEventListener("change", updateState);
-
-    document.getElementById("resetPositionBtn").addEventListener("click", () => {
-        ui.renderPositionOptions(state.user);
-        updateState();
-    });
-
-    form.addEventListener("submit", async event => {
-        event.preventDefault();
-
-        const positions = ui.getSelectedPositions();
-        if (!positions.length) {
-            ui.showToast(message.positionRequired, true);
-            return;
-        }
-
-        ui.setButtonLoading(saveButton, true);
-        try {
-            const user = await service.updatePositions(positions);
-            ui.renderProfileHeader(user);
-            ui.renderPositionOptions(user);
-            ui.renderSidebarUser(user);
-            ui.showToast(message.positionUpdated);
-        } catch (error) {
-            console.error("Position update failed.", error);
-            ui.showToast(error.message || message.positionFailed, true);
-        } finally {
-            ui.setButtonLoading(saveButton, false);
-            updateState();
-        }
-    });
-
-    updateState();
 }
 
 // =====================================================

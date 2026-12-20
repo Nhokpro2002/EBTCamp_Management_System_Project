@@ -464,7 +464,7 @@ async function loadReportHistory(taskID) {
 
 function openCreateTaskModal(stageID, stageName) {
     workflowData.currentStageID = stageID;
-    ui.openTaskModal(stageName, service.getMinStartDate(stageID));
+    ui.openTaskModal(stageName);
 }
 
 async function handleCreateTask() {

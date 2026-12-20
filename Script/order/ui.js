@@ -5,6 +5,7 @@
 // =====================================================
 import * as service from "./service.js";
 import { orderPageState } from "./state.js";
+import { URL_LOCAL } from "../config.js";
 
 const moneyFormat = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
 
@@ -22,6 +23,23 @@ export function escapeHTML(value) {
 
 export function formatMoney(value) {
     return moneyFormat.format(Number(value) || 0);
+}
+
+/**
+ * "181.000 VND", "458,98 USD"
+ */
+export function formatPrice(value, currency = "VND") {
+    return `${formatMoney(value)} <small class="price-currency">${escapeHTML(currency)}</small>`;
+}
+
+/**
+ * Tổng tiền tách theo tiền tệ, ví dụ "12.500.000 VND · 1.250,5 USD" (không cộng lẫn VND với USD).
+ */
+export function formatTotals(items) {
+    const totals = service.getTotalsByCurrency(items);
+    return totals.length
+        ? totals.map(({ currency, total }) => formatPrice(total, currency)).join('<span class="total-separator">·</span>')
+        : formatPrice(0);
 }
 
 function formatDate(iso) {
@@ -52,7 +70,32 @@ const projectOptions = selected =>
  * Nhãn của đơn hàng (Orders) trong ô lọc tháng.
  */
 export function getMonthOrderLabel(order) {
-    return `Đơn hàng tháng ${Number(order.month) || "?"}`;
+    const month = Number(order.month) || "?";
+    return Number(order.year) ? `Đơn hàng tháng ${month}/${order.year}` : `Đơn hàng tháng ${month}`;
+}
+
+// =====================================================
+// CỘT ĐÃ NHẬN / THAO TÁC (trang Theo dõi)
+// =====================================================
+
+/**
+ * Đã nhận / đã đặt, ví dụ "3 / 10"
+ */
+function renderReceivedCell(item) {
+    const ordered = Number(item.order_quantity) || 0;
+    const received = Number(item.received_quantity) || 0;
+    const done = ordered > 0 && received >= ordered;
+    return `<td class="text-end"><span class="received-count ${done ? "is-done" : ""}">${formatMoney(received)} / ${formatMoney(ordered)}</span></td>`;
+}
+
+/**
+ * Nút thao tác trang Theo dõi: "Đã đặt" (chỉ khi dòng đang Requested).
+ */
+function renderActionCell(item) {
+    const button = item.status === service.ITEM_STATUS.REQUESTED
+        ? `<button type="button" class="btn-row-action is-ordered" data-action="mark-ordered" data-id="${escapeHTML(item.id)}" title="Đánh dấu đã đặt với nhà cung cấp"><i class="bi bi-send-check"></i> Đã đặt</button>`
+        : "";
+    return `<td><div class="row-actions">${button || muted}</div></td>`;
 }
 
 /**
@@ -76,14 +119,103 @@ export function renderFilterOptions() {
         )}`;
     }
 
-    // Form thêm vật tư (trang Tạo đơn hàng)
+    // Cửa sổ chọn vật tư (trang Tạo đơn hàng)
     if (byId("createProject")) {
         byId("createProject").innerHTML = `<option value="">Chọn dự án</option>${projectOptions("")}`;
         byId("createRequester").innerHTML = `<option value="">Chọn người yêu cầu</option>${userOptions("")}`;
-        byId("inventoryOptions").innerHTML = orderPageState.inventory
-            .map(item => `<option value="${escapeHTML(getInventoryLabel(item))}"></option>`)
-            .join("");
     }
+}
+
+// =====================================================
+// CỬA SỔ CHỌN VẬT TƯ TỪ KHO (trang Tạo đơn hàng)
+// =====================================================
+
+/**
+ * @param {Object[]} pageItems  vật tư của trang đang xem
+ * @param {Map<string, number>} selected  id vật tư → số lượng
+ */
+export function renderPickerRows(pageItems, selected) {
+    const tbody = byId("pickerTable");
+    if (!pageItems.length) {
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="8" class="text-center text-muted py-4">Không có vật tư nào khớp.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = pageItems.map(item => {
+        const checked = selected.has(item.id);
+        const name = escapeHTML(item.name);
+        const price = service.getPriceForCode(item.code);
+        const imageUrl = item.image
+            ? `${URL_LOCAL}/api/files/Inventory_Items/${encodeURIComponent(item.id)}/${encodeURIComponent(item.image)}`
+            : "";
+        return `
+            <tr data-id="${escapeHTML(item.id)}" class="${checked ? "is-selected" : ""}">
+                <td class="picker-col-check">
+                    <input type="checkbox" class="form-check-input picker-check" ${checked ? "checked" : ""} aria-label="Chọn ${name}">
+                </td>
+                <td>
+                    <div class="picker-thumb">
+                        <i class="bi bi-box-seam" aria-hidden="true"></i>
+                        ${imageUrl ? `<img src="${imageUrl}" alt="" loading="lazy" onerror="this.remove()">` : ""}
+                    </div>
+                </td>
+                <td><span class="order-cell-text" title="${name}">${name}</span></td>
+                <td>${item.description ? `<span class="order-description" title="${escapeHTML(item.description)}">${escapeHTML(item.description)}</span>` : muted}</td>
+                <td>${item.code ? `<span class="code-chip">${escapeHTML(item.code)}</span>` : muted}</td>
+                <td class="text-end">${formatMoney(item.stock)}</td>
+                <td class="text-end">${price && price.price > 0
+                    ? `${formatPrice(price.price, price.currency)}<div class="price-source">${price.source}</div>`
+                    : '<span class="price-missing" title="Mã chưa có trong bảng giá X_Code / Q_Code">Chưa có giá</span>'}</td>
+                <td>
+                    <input type="number" class="form-control form-control-sm picker-quantity" min="1" step="1"
+                        value="${checked ? selected.get(item.id) : 1}" ${checked ? "" : "disabled"}
+                        aria-label="Số lượng ${name}">
+                </td>
+            </tr>`;
+    }).join("");
+}
+
+export function renderPickerPagination({ page, totalPages, first, last, total }) {
+    byId("pickerPageInfo").textContent = total ? `Hiển thị ${first}-${last} / ${total} vật tư` : "Không có vật tư";
+    byId("pickerPagination").innerHTML = totalPages > 1
+        ? Array.from({ length: totalPages }, (_, index) => {
+            const number = index + 1;
+            const active = number === page;
+            return `<li class="page-item ${active ? "active" : ""}"><button class="page-link" type="button" data-picker-page="${number}" ${active ? 'aria-current="page"' : ""}>${number}</button></li>`;
+        }).join("")
+        : "";
+}
+
+/**
+ * Tóm tắt lựa chọn + bật/tắt nút "Thêm".
+ * @param {Array<{ item: Object, order_quantity: number }>} selections
+ */
+export function renderPickerSummary(selections) {
+    const submit = byId("createOrderSubmit");
+    submit.disabled = selections.length === 0;
+    byId("createOrderSubmitText").textContent = selections.length
+        ? `Thêm ${selections.length} vật tư vào đơn`
+        : "Thêm vào đơn";
+
+    if (!selections.length) {
+        byId("pickerSummary").textContent = "Chưa chọn vật tư nào";
+        return;
+    }
+    const preview = selections.map(({ item, order_quantity }) => {
+        const price = service.getPriceForCode(item.code);
+        return { order_quantity, unit_price: price?.price ?? 0, currency: price?.currency };
+    });
+    const missing = selections.filter(({ item }) => !(service.getPriceForCode(item.code)?.price > 0)).length;
+    byId("pickerSummary").innerHTML =
+        `Đã chọn <b>${selections.length}</b> vật tư · Tạm tính: <b>${formatTotals(preview)}</b>` +
+        (missing ? ` <span class="price-missing">${missing} chưa có giá</span>` : "");
+}
+
+export function setPickerCheckAll(pageIDs, selected) {
+    const checkAll = byId("pickerCheckAll");
+    const count = pageIDs.filter(id => selected.has(id)).length;
+    checkAll.checked = pageIDs.length > 0 && count === pageIDs.length;
+    checkAll.indeterminate = count > 0 && count < pageIDs.length;
 }
 
 /**
@@ -106,7 +238,11 @@ function renderCommonCells(item) {
         description: `<td>${item.description
             ? `<span class="order-description" title="${escapeHTML(item.description)}">${escapeHTML(item.description)}</span>`
             : muted}</td>`,
-        total: `<td class="order-total">${formatMoney(service.getTotal(item))}</td>`
+        total: `<td class="order-total">${formatPrice(service.getTotal(item), service.getItemCurrency(item))}</td>`,
+        // Đơn giá lấy từ bảng giá (X_Code / Q_Code), không sửa trên bảng
+        unitPrice: `<td class="text-end order-unit-price">${Number(item.unit_price) > 0
+            ? formatPrice(item.unit_price, service.getItemCurrency(item))
+            : '<span class="price-missing" title="Mã chưa có trong bảng giá X_Code / Q_Code">Chưa có giá</span>'}</td>`
     };
 }
 
@@ -125,11 +261,13 @@ function renderReadonlyRow(item) {
             ${cells.code}
             ${cells.description}
             <td class="text-end">${formatMoney(item.order_quantity)}</td>
-            <td class="text-end">${formatMoney(item.unit_price)}</td>
+            ${cells.unitPrice}
             ${cells.total}
             <td>${requester ? escapeHTML(requester) : muted}</td>
             <td>${item.request_date ? formatDate(item.request_date) : muted}</td>
             <td>${project ? `<span class="project-chip">${escapeHTML(project)}</span>` : muted}</td>
+            ${renderReceivedCell(item)}
+            ${renderActionCell(item)}
         </tr>`;
 }
 
@@ -153,7 +291,7 @@ function renderEditableRow(item) {
             ${cells.code}
             ${cells.description}
             <td><input type="number" class="form-control form-control-sm order-field order-quantity" data-field="order_quantity" value="${Number(item.order_quantity) || 0}" min="0" step="1" aria-label="Số lượng của ${name}"></td>
-            <td><input type="number" class="form-control form-control-sm order-field order-price" data-field="unit_price" value="${Number(item.unit_price) || 0}" min="0" step="0.01" aria-label="Đơn giá của ${name}"></td>
+            ${cells.unitPrice}
             ${cells.total}
             <td>
                 <select class="form-select form-select-sm order-field order-requester" data-field="requester" aria-label="Người yêu cầu của ${name}">
@@ -174,7 +312,8 @@ function renderEditableRow(item) {
 }
 
 function renderEmptyRow(message) {
-    const colspan = orderPageState.editable ? 11 : 10;
+    // Tạo đơn: checkbox + 10 cột; Theo dõi: 10 cột + Đã nhận + Thao tác
+    const colspan = orderPageState.editable ? 11 : 12;
     return `<tr class="empty-row"><td colspan="${colspan}" class="text-center text-muted py-4">${message}</td></tr>`;
 }
 
@@ -198,13 +337,18 @@ export function renderTable() {
 
     const emptyMessage = orderPageState.items.length
         ? "Không có vật tư nào khớp bộ lọc."
-        : orderPageState.editable
+        : orderPageState.editable && !orderPageState.readOnly
             ? "Đơn hàng chưa có vật tư nào. Bấm \"Thêm vật tư\" để bắt đầu."
             : "Chưa có đơn hàng nào.";
 
     tbody.innerHTML = pageItems.length
         ? pageItems.map(renderRow).join("")
         : renderEmptyRow(emptyMessage);
+
+    // Chỉ xem → khóa các ô sửa trên dòng (vẫn tick chọn để xem chi tiết / xuất Excel)
+    if (orderPageState.readOnly) {
+        tbody.querySelectorAll("input:not(.row-checkbox), select, textarea").forEach(element => { element.disabled = true; });
+    }
 
     renderPagination(list.length, totalPages);
     renderGrandTotal();
@@ -237,16 +381,16 @@ function renderPagination(totalItems, totalPages) {
 }
 
 export function renderGrandTotal() {
-    const total = orderPageState.filtered.reduce((sum, item) => sum + service.getTotal(item), 0);
+    // Tách theo tiền tệ: không cộng lẫn VND với USD
     const element = byId("grandTotal");
-    if (element) element.textContent = formatMoney(total);
+    if (element) element.innerHTML = formatTotals(orderPageState.filtered);
 }
 
 /**
  * Cập nhật ô Tổng + đánh dấu dòng đã sửa (chưa lưu) mà không vẽ lại cả bảng.
  */
 export function refreshRow(row, item) {
-    row.querySelector(".order-total").textContent = formatMoney(service.getTotal(item));
+    row.querySelector(".order-total").innerHTML = formatPrice(service.getTotal(item), service.getItemCurrency(item));
     row.classList.toggle("is-dirty", item._dirty);
 }
 
@@ -284,6 +428,9 @@ export function updateSelectionState() {
     });
 
     byId("selectionCount").textContent = selectedCount;
+    // "Xem chi tiết" chỉ hiện khi đang chọn đúng 1 dòng
+    const detailButton = byId("viewItemDetail");
+    if (detailButton) detailButton.hidden = selectedCount !== 1;
     selectionBar.classList.toggle("show", selectedCount > 0);
     // Ẩn thì không cho tab vào các nút bên trong
     selectionBar.inert = selectedCount === 0;
@@ -327,7 +474,10 @@ export function renderMonthOrderState(state, month) {
     byId("orderLoadingState").hidden = state !== "loading";
     byId("noOrderState").hidden = state !== "empty";
     byId("orderWorkspace").hidden = state !== "ready";
-    byId("btnAddItem").hidden = state !== "ready";
+    byId("btnAddItem").hidden = state !== "ready" || orderPageState.readOnly;
+    // Chỉ xem → không cho tạo đơn tháng mới
+    const createButton = byId("btnCreateMonthOrder");
+    if (createButton) createButton.hidden = orderPageState.readOnly;
 
     byId("orderTitle").textContent = `Tạo đơn hàng tháng ${month}`;
     byId("noOrderTitle").textContent = `Chưa có đơn hàng tháng ${month}`;
@@ -350,5 +500,6 @@ export function renderTrackingStats() {
     set("statOrderCount", new Set(list.map(item => item.order)).size);
     set("statItemCount", list.length);
     set("statProjectCount", new Set(list.map(item => item.project).filter(Boolean)).size);
-    set("statTotalAmount", formatMoney(list.reduce((sum, item) => sum + service.getTotal(item), 0)));
+    const amount = byId("statTotalAmount");
+    if (amount) amount.innerHTML = formatTotals(list);
 }

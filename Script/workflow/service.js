@@ -405,42 +405,6 @@ export function addTaskToState(task) {
 }
 
 // =====================================================
-// DATE HELPER
-// =====================================================
-
-/**
- * Lấy ngày bắt đầu nhỏ nhất cho task mới
- * (ngày sau task kết thúc muộn nhất trong stage)
- */
-export function getMinStartDate(stageID) {
-    const stageTasks = workflowData.tasks.filter(
-        task => task.stage == stageID
-    );
-
-    if (!stageTasks.length)
-        return "";
-
-    let latestEndDate = null;
-
-    stageTasks.forEach(task => {
-        const endDate = new Date(task.start_date);
-        endDate.setDate(endDate.getDate() + task.duration - 1);
-
-        if (!latestEndDate || endDate > latestEndDate) {
-            latestEndDate = endDate;
-        }
-    });
-
-    latestEndDate.setDate(latestEndDate.getDate() + 1);
-
-    const yyyy = latestEndDate.getFullYear();
-    const mm = String(latestEndDate.getMonth() + 1).padStart(2, "0");
-    const dd = String(latestEndDate.getDate()).padStart(2, "0");
-
-    return `${yyyy}-${mm}-${dd}`;
-}
-
-// =====================================================
 // STATISTICS
 // =====================================================
 

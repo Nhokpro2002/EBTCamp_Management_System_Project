@@ -4,7 +4,7 @@ import { dashboardState as state } from "./state.js";
 // CHART SETUP
 // =====================================================
 Chart.defaults.maintainAspectRatio = false;
-Chart.defaults.font.family = '"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif';
+Chart.defaults.font.family = '"Times New Roman", Times, serif';
 Chart.defaults.color = "#64748b";
 Chart.defaults.plugins.legend.labels.usePointStyle = true;
 Chart.defaults.plugins.legend.labels.boxWidth = 8;

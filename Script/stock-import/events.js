@@ -2,179 +2,227 @@ import * as service from "./service.js";
 import * as ui from "./ui.js";
 import * as qrLabel from "./qr-label.js";
 import * as utils from "../utils/utils.js";
+import { showInventoryItemPopup } from "../services/item-popup.js";
 
-import { onEnter } from "../utils/scan-input.js";
 import { importState as state } from "./state.js";
 import { importPageMessage as message, excelImportMessage, MAX_LABELS } from "./messages.js";
 
-const qrCodeInput = document.getElementById("qrCodeInput");
-const qrLabelCount = document.getElementById("qrLabelCount");
-
 export function bindEvents() {
-    bindLabelEvents();
-    bindProductFormEvents();
+    bindNewItemEvents();
+    bindStockEditEvents();
     bindExcelImportEvents();
 }
 
-// =====================================================
-// IN TEM QR = NHẬP KHO
-// Tem dạng "<code>-<số thứ tự>": auto_increment_id đang là 50, in 50 tem
-// → AAAA-51 … AAAA-100, lưu auto_increment_id = 100 VÀ cộng 50 vào stock.
-// =====================================================
-
-function getLabelCount() {
-    const count = service.parseQuantity(qrLabelCount.value);
-    return count && count <= MAX_LABELS ? count : null;
-}
-
 /**
- * Xem trước tem đầu tiên + dải số của lượt in (theo vật tư đang chọn và số tem).
+ * Mở cửa sổ in (phải gọi ngay trong cú bấm, nếu không trình duyệt chặn pop-up).
+ * @returns {Window|null|false} null = không cần in, false = bị chặn / thiếu thư viện
  */
-function renderPreview() {
-    const item = state.previewItem;
-    const count = getLabelCount();
-    if (!item || !count) {
-        qrLabel.clearQrPreview();
-        ui.setPrintEnabled(false);
-        return;
-    }
-
-    const start = service.getLastLabelSerial(item) + 1;
-    qrLabel.renderQrPreview({
-        firstLabel: service.buildLabelText(item.code, start),
-        lastLabel: service.buildLabelText(item.code, start + count - 1),
-        count,
-        itemName: item.name || ""
-    });
-    ui.setPrintEnabled(true);
-}
-
-async function generatePreview() {
-    const code = service.normalizeCode(qrCodeInput.value);
-    if (!code) {
-        utils.showError(message.codeRequired);
-        qrCodeInput.focus();
-        return;
-    }
+function openPrintWindowIfNeeded(printLabels) {
+    if (!printLabels) return null;
     if (!qrLabel.isQrLibraryReady()) {
         utils.showError(message.qrLibraryMissing);
-        return;
+        return false;
     }
-    if (!getLabelCount()) {
-        utils.showError(message.labelCountInvalid);
-        qrLabelCount.focus();
-        return;
-    }
-
-    ui.setLookupResult("");
-    try {
-        const item = await service.findPreviewItem(code);
-        // Mã chưa có → nút "Tạo vật tư mới"
-        if (!item) ui.renderMissingCode(code);
-    } catch (error) {
-        console.error(error);
-        state.previewItem = null;
-        utils.showError(message.lookupFailed);
-    }
-    renderPreview();
-}
-
-async function printLabels() {
-    const count = getLabelCount();
-    if (!state.previewItem || !count) return;
-
-    // Mở cửa sổ in ngay trong lúc bấm, nếu không trình duyệt chặn pop-up
     const printWindow = qrLabel.openPrintWindow();
     if (!printWindow) {
         utils.showError(message.printBlocked);
+        return false;
+    }
+    return printWindow;
+}
+
+// =====================================================
+// 1. NHẬP VẬT TƯ MỚI (tạo mã mới, nhập tay thông số)
+// Có in tem: tạo với stock 0 → cấp số tem + cộng số lượng. Không in: tạo với stock = số lượng.
+// =====================================================
+function bindNewItemEvents() {
+    const form = document.getElementById("newItemForm");
+    const printCheckbox = document.getElementById("newItemPrint");
+
+    printCheckbox.addEventListener("change", () => ui.setNewItemSaving(false, printCheckbox.checked));
+    form.addEventListener("input", event => event.target.classList.remove("is-invalid"));
+    form.addEventListener("reset", () => {
+        ui.clearNewItemErrors();
+        setTimeout(() => ui.setNewItemSaving(false, printCheckbox.checked));
+    });
+
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (state.readOnly) return;
+        const { fields, image, quantityText, printLabels } = ui.readNewItemForm();
+
+        // Kiểm tra
+        const missing = ui.getRequiredNewItemFields().filter(key => !fields[key]);
+        const existing = fields.code ? service.findCachedItemByCode(fields.code) : null;
+        const codeError = existing
+            ? `Mã "${existing.code}" đã có trong kho (${existing.name || "-"}). Dùng bảng Cập nhật tồn kho bên dưới.`
+            : "";
+        const quantity = service.parseQuantity(quantityText);
+        const quantityError = !quantity
+            ? message.quantityInvalid
+            : printLabels && quantity > MAX_LABELS ? message.labelCountInvalid : "";
+        if (missing.length || codeError || quantityError) {
+            ui.showNewItemErrors({ missing, codeError, quantityError });
+            return;
+        }
+
+        const printWindow = openPrintWindowIfNeeded(printLabels);
+        if (printWindow === false) return;
+
+        ui.setNewItemSaving(true);
+        try {
+            const { item, labels } = await service.createNewItem(fields, image, quantity, { printLabels });
+            if (printWindow) qrLabel.printQrLabels(printWindow, labels);
+            utils.showSuccess(message.newItemCreated(item, quantity, labels.length));
+            ui.resetNewItemForm();
+            renderStockTable(false);
+        } catch (error) {
+            console.error(error);
+            printWindow?.close();
+            utils.showError(error.message || message.saveFailed);
+        } finally {
+            ui.setNewItemSaving(false, printCheckbox.checked);
+        }
+    });
+}
+
+// =====================================================
+// 2. CẬP NHẬT TỒN KHO VẬT TƯ CÓ SẴN (bảng giống Lưu kho, sửa trực tiếp stock)
+// Tick "In tem" + tồn kho tăng → in tem cho phần tăng thêm.
+// =====================================================
+
+function getFilteredItems() {
+    const keyword = state.stockSearch;
+    if (keyword) return service.searchSimilarItems(keyword, Infinity);
+    return [...service.getMaterials()].sort((a, b) =>
+        String(a.name || "").localeCompare(String(b.name || ""), "vi"));
+}
+
+/**
+ * Vẽ lại bảng theo từ khóa + trang hiện tại.
+ * @param {boolean} resetPage true: về trang 1
+ */
+export function renderStockTable(resetPage = true) {
+    if (resetPage) state.stockPage = 1;
+    state.stockPage = ui.renderStockEditTable(getFilteredItems(), {
+        page: state.stockPage,
+        pageSize: state.stockPageSize,
+        keyword: state.stockSearch
+    });
+}
+
+/**
+ * Ô "Số lượng thêm": để trống → 0, số nguyên > 0 → số đó, còn lại → null (không hợp lệ).
+ */
+function parseAddQuantity(value) {
+    const text = String(value ?? "").trim();
+    if (!text) return 0;
+    const number = Number(text);
+    return Number.isInteger(number) && number > 0 ? number : null;
+}
+
+async function saveStockRow(row) {
+    if (state.readOnly) return;
+    const item = service.findCachedItem(row.dataset.id);
+    const input = row.querySelector(".stock-edit-input");
+    const packingInput = row.querySelector(".stock-edit-packing");
+    const quantity = parseAddQuantity(input.value);
+    if (!item) return;
+    if (quantity === null) {
+        utils.showError(message.addQuantityInvalid);
+        input.focus();
         return;
     }
 
-    ui.setPrintEnabled(false);
+    const packing = packingInput.value.trim();
+    const packingChanged = packing !== packingInput.dataset.original;
+    if (!quantity && !packingChanged) return;
+
+    const printLabels = row.querySelector(".stock-edit-print").checked && quantity > 0;
+    if (printLabels && quantity > MAX_LABELS) {
+        utils.showError(message.labelCountInvalid);
+        input.focus();
+        return;
+    }
+
+    const printWindow = openPrintWindowIfNeeded(printLabels);
+    if (printWindow === false) return;
+
+    ui.setStockEditRowSaving(row, true);
     try {
-        // Cấp số tem + cộng số lượng vào stock TRƯỚC khi in
-        const { item, labels } = await service.printLabelsAndAddStock(state.previewItem.code, count);
-        qrLabel.printQrLabels(printWindow, labels);
-        ui.addPrintLogEntry(item, labels);
-        utils.showSuccess(message.printed(labels, item.stock));
+        const fields = packingChanged ? { packing_unit: packing } : {};
+        // Cộng thêm vào tồn kho hiện có của mã (không ghi đè)
+        const { item: updated, oldStock, labels } = await service.addStockToItem(item, quantity, { printLabels, fields });
+        if (printWindow) qrLabel.printQrLabels(printWindow, labels);
+        utils.showSuccess(message.stockRowSaved(updated, {
+            oldStock: quantity ? oldStock : null,
+            packingChanged,
+            labels: labels.length
+        }));
+        renderStockTable(false);
     } catch (error) {
         console.error(error);
-        printWindow.close();
-        utils.showError(error.message || message.printFailed);
-    } finally {
-        // Xem trước lượt in kế tiếp (số tem tiếp nối)
-        renderPreview();
+        printWindow?.close();
+        utils.showError(error.message || message.stockSaveFailed);
+        ui.setStockEditRowSaving(row, false);
+        ui.refreshStockEditRow(row, parseAddQuantity(input.value));
     }
 }
 
-function bindLabelEvents() {
-    document.getElementById("generateQrBtn").addEventListener("click", generatePreview);
-    onEnter(qrCodeInput, generatePreview);
+function bindStockEditEvents() {
+    const search = document.getElementById("stockEditSearch");
+    const tbody = document.getElementById("stockEditTable");
+    const refreshRow = row => ui.refreshStockEditRow(row, parseAddQuantity(row.querySelector(".stock-edit-input").value));
 
-    // Đổi code → phải bấm "Tạo mã" lại; đổi số tem → cập nhật dải số ngay
-    qrCodeInput.addEventListener("input", () => {
-        state.previewItem = null;
-        ui.setLookupResult("");
-        renderPreview();
+    search.addEventListener("input", () => {
+        state.stockSearch = search.value.trim();
+        renderStockTable();
     });
-    qrLabelCount.addEventListener("input", renderPreview);
 
-    document.getElementById("printQrBtn").addEventListener("click", printLabels);
+    document.getElementById("stockEditPagination").addEventListener("click", event => {
+        const button = event.target.closest("[data-page]");
+        if (!button || button.disabled) return;
+        state.stockPage = Number(button.dataset.page);
+        renderStockTable(false);
+    });
 
-    // Mã chưa có → mở form tạo vật tư mới (điền sẵn code)
-    document.getElementById("labelLookupResult").addEventListener("click", event => {
-        if (event.target.closest("#createFromCodeBtn")) {
-            openCreateForm(state.missingCode);
+    // Sửa tồn kho / đơn vị đóng gói / tick In tem → cập nhật chênh lệch + nút Lưu
+    tbody.addEventListener("input", event => {
+        const row = event.target.closest("tr[data-id]");
+        if (row && event.target.matches(".stock-edit-input, .stock-edit-packing")) refreshRow(row);
+    });
+    tbody.addEventListener("change", event => {
+        const row = event.target.closest("tr[data-id]");
+        if (row && event.target.matches(".stock-edit-print")) refreshRow(row);
+    });
+
+    // Enter = Lưu, Esc = trả lại giá trị cũ của ô đang sửa
+    tbody.addEventListener("keydown", event => {
+        const input = event.target.closest(".stock-edit-input, .stock-edit-packing");
+        if (!input) return;
+        const row = input.closest("tr[data-id]");
+        if (event.key === "Enter") {
+            event.preventDefault();
+            saveStockRow(row);
+        } else if (event.key === "Escape") {
+            // Ô số lượng thêm → để trống; ô đơn vị đóng gói → giá trị cũ
+            input.value = input.dataset.original ?? "";
+            refreshRow(row);
         }
     });
 
-    qrCodeInput.focus();
-}
+    tbody.addEventListener("click", event => {
+        const button = event.target.closest(".stock-edit-save");
+        if (button && !button.disabled) saveStockRow(button.closest("tr[data-id]"));
+        if (button) return;
 
-// =====================================================
-// TẠO VẬT TƯ MỚI (mã chưa có trong kho)
-// Tồn kho ban đầu mặc định 0: số lượng nhập sẽ được cộng khi in tem.
-// =====================================================
-function getProductModal() {
-    return bootstrap.Modal.getOrCreateInstance(document.getElementById("addProductModal"));
-}
-
-function openCreateForm(code) {
-    ui.prefillProductForm({ code, stock: 0 });
-    getProductModal().show();
-}
-
-function bindProductFormEvents() {
-    const modal = document.getElementById("addProductModal");
-
-    document.getElementById("saveProductBtn").addEventListener("click", async () => {
-        if (!ui.validateProductForm()) return;
-
-        ui.setProductSaving(true);
-        try {
-            const item = await service.createMaterial(ui.createProductPayload());
-            utils.showSuccess(message.saveSuccess);
-            ui.renderMaterialCodeOptions(service.getMaterials());
-
-            // Vật tư vừa tạo → điền mã và xem trước tem để in luôn
-            qrCodeInput.value = item.code;
-            ui.setLookupResult("");
-            renderPreview();
-            getProductModal().hide();
-        } catch (error) {
-            console.error(error);
-            utils.showError(message.saveFailed);
-        } finally {
-            ui.setProductSaving(false);
-        }
-    });
-
-    modal.addEventListener("hidden.bs.modal", () => {
-        ui.resetProductForm();
-        qrLabelCount.focus();
+        // Bấm vào chỗ khác trên dòng (không phải ô nhập / nút / ô tick) → popup ảnh + thông số vật tư
+        if (event.target.closest("input, button, select, textarea, label, a")) return;
+        const row = event.target.closest("tr[data-id]");
+        const item = row && service.findCachedItem(row.dataset.id);
+        if (item) showInventoryItemPopup(item.code, { item });
     });
 }
-
 
 // =====================================================
 // NHẬP KHO + IN TEM TỪ EXCEL
@@ -207,7 +255,7 @@ async function readExcelFile(file) {
         await service.readExcelImport(file);
         renderExcel();
         // Danh sách vật tư vừa được tải lại → cập nhật gợi ý mã ở ô in lẻ
-        ui.renderMaterialCodeOptions(service.getMaterials());
+        renderStockTable(false);
     } catch (error) {
         console.error(error);
         resetExcel();
@@ -218,6 +266,7 @@ async function readExcelFile(file) {
 }
 
 async function importExcelAndPrint() {
+    if (state.readOnly) return;
     const totals = service.getExcelTotals();
     if (!totals.ready) {
         utils.showError(excelImportMessage.nothingToImport);
@@ -227,21 +276,23 @@ async function importExcelAndPrint() {
         utils.showError(excelImportMessage.tooManyLabels(totals.labelCount));
         return;
     }
-    if (!qrLabel.isQrLibraryReady()) {
+    const needsPrint = totals.labelCount > 0;
+    if (needsPrint && !qrLabel.isQrLibraryReady()) {
         utils.showError(message.qrLibraryMissing);
         return;
     }
 
     const confirmed = await utils.showConfirm(
         excelImportMessage.confirmTitle(totals.ready, totals.labelCount),
-        excelImportMessage.confirmText(totals.create),
+        excelImportMessage.confirmText(totals.create, totals.printRows),
         excelImportMessage.confirmButton
     );
     if (!confirmed) return;
 
     // Mở cửa sổ in ngay sau cú bấm xác nhận, nếu không trình duyệt chặn pop-up
-    const printWindow = qrLabel.openPrintWindow();
-    if (!printWindow) {
+    // Chỉ mở cửa sổ in khi có dòng tick "In tem" (mở ngay sau cú bấm, nếu không trình duyệt chặn pop-up)
+    const printWindow = needsPrint ? qrLabel.openPrintWindow() : null;
+    if (needsPrint && !printWindow) {
         utils.showError(message.printBlocked);
         return;
     }
@@ -253,11 +304,10 @@ async function importExcelAndPrint() {
         });
 
         // Tem in đúng thứ tự dòng trong file (trong mỗi dòng số tăng dần)
-        if (labels.length) qrLabel.printQrLabels(printWindow, labels);
-        else printWindow.close();
+        if (labels.length && printWindow) qrLabel.printQrLabels(printWindow, labels);
+        else printWindow?.close();
 
-        doneRows.forEach(row => ui.addPrintLogEntry(row.item, row.labels));
-        ui.renderMaterialCodeOptions(service.getMaterials());
+        renderStockTable(false);
 
         if (!doneRows.length) {
             utils.showPopup("Error", excelImportMessage.allFailed(errors), "error");
@@ -268,7 +318,7 @@ async function importExcelAndPrint() {
         }
     } catch (error) {
         console.error(error);
-        printWindow.close();
+        printWindow?.close();
         utils.showError(error.message || message.printFailed);
     } finally {
         // Bảng hiện trạng thái "Đã nhập" / "Lỗi khi nhập" của từng dòng
@@ -311,6 +361,18 @@ function bindExcelImportEvents() {
         ui.setDropzoneActive(false);
         const file = event.dataTransfer?.files[0];
         if (file && !fileInput.disabled) readExcelFile(file);
+    });
+
+    // Tick "In tem" từng dòng / tất cả dòng
+    document.getElementById("excelPreviewBody").addEventListener("change", event => {
+        const checkbox = event.target.closest(".import-print-check");
+        if (!checkbox) return;
+        service.setRowPrintLabels(Number(checkbox.dataset.index), checkbox.checked);
+        renderExcel();
+    });
+    document.getElementById("excelPrintAll").addEventListener("change", event => {
+        service.setRowPrintLabels(null, event.target.checked);
+        renderExcel();
     });
 
     document.getElementById("excelImportBtn").addEventListener("click", importExcelAndPrint);

@@ -57,11 +57,13 @@
                     </details>
                 </li>
                 <li>
-                    <details class="menu-report menu-order" open>
+                    <details class="menu-report menu-order">
                         <summary><i class="bi bi-receipt"></i> Đơn hàng <i class="bi bi-chevron-down report-chevron"></i></summary>
                         <ul class="report-submenu">
                             <li><a href="order.html" aria-current="page"><i class="bi bi-cart-plus"></i> Tạo đơn hàng</a></li>
                             <li><a href="order-tracking.html"><i class="bi bi-clipboard-data"></i> Theo dõi đơn hàng</a></li>
+                            <li><a href="purchase-history.html"><i class="bi bi-clock-history"></i> Lịch sử mua hàng</a></li>
+                            <li><a href="price-list.html"><i class="bi bi-tags"></i> Bảng giá</a></li>
                         </ul>
                     </details>
                 </li>
@@ -84,6 +86,7 @@
                         </ul>
                     </details>
                 </li>
+                <li class="menu-role-only" data-requires-role="part leader" hidden><a href="user-management.html"><i class="bi bi-people"></i> Quản lý người dùng</a></li>
                 <li><a href="#"><i class="bi bi-gear"></i> Cài đặt</a></li>
             </ul>
 
@@ -107,9 +110,17 @@
                     <h2 id="orderTitle">Tạo đơn hàng</h2>
                     <p class="topbar-subtitle">Mỗi tháng một đơn hàng chung, thêm vật tư cho nhiều dự án (mua chung).</p>
                 </div>
-                <button type="button" class="btn btn-primary btn-create-order" id="btnAddItem" hidden>
-                    <i class="bi bi-plus-lg"></i> Thêm vật tư
-                </button>
+                <div class="order-header-actions">
+                    <!-- Chọn tháng lên đơn (tháng này hoặc các tháng tới) -->
+                    <label class="order-month-picker" for="orderMonthSelect">
+                        <i class="bi bi-calendar3" aria-hidden="true"></i>
+                        <span class="visually-hidden">Tháng lên đơn</span>
+                        <select id="orderMonthSelect" class="form-select" aria-label="Tháng lên đơn"></select>
+                    </label>
+                    <button type="button" class="btn btn-primary btn-create-order" id="btnAddItem" hidden>
+                        <i class="bi bi-plus-lg"></i> Thêm vật tư
+                    </button>
+                </div>
             </header>
 
             <!-- Đang tải đơn hàng của tháng hiện tại -->
@@ -212,6 +223,10 @@
             <button type="button" id="btnClearSelection" class="btn btn-selection-clear">
                 Bỏ chọn
             </button>
+            <button type="button" id="viewItemDetail" class="btn btn-selection-action btn-detail" hidden
+                title="Xem ảnh và thông số vật tư của dòng đang chọn">
+                <i class="bi bi-image"></i> Xem chi tiết
+            </button>
             <button type="button" id="saveSelected" class="btn btn-selection-action btn-save" disabled>
                 <i class="bi bi-check-lg"></i> Lưu
             </button>
@@ -223,73 +238,90 @@
             </button>
         </div>
     </div>
-
     <!-- =======================
-            MODAL TẠO ĐƠN HÀNG
+            MODAL CHỌN VẬT TƯ TỪ KHO (chọn nhiều)
     ======================== -->
     <div class="modal fade" id="createOrderModal" tabindex="-1" aria-labelledby="createOrderTitle" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
-            <form class="modal-content" id="createOrderForm" novalidate>
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+            <form class="modal-content picker-modal" id="createOrderForm" novalidate>
                 <div class="modal-header">
-                    <h5 class="modal-title" id="createOrderTitle">Thêm vật tư vào đơn hàng</h5>
+                    <h5 class="modal-title" id="createOrderTitle">Thêm vật tư từ kho vào đơn hàng</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
                 </div>
 
                 <div class="modal-body">
-                    <div class="row g-3">
-                        <div class="col-12">
-                            <label class="form-label" for="createItem">Sản phẩm (từ kho vật tư)</label>
-                            <input class="form-control" id="createItem" list="inventoryOptions"
-                                placeholder="Gõ tên hoặc QCode/XCode để tìm..." autocomplete="off" required>
-                            <datalist id="inventoryOptions"></datalist>
-                            <div class="form-text" id="createItemInfo">Chọn một vật tư có sẵn trong kho.</div>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label" for="createProject">Dự án</label>
+                    <!-- Thông tin chung cho các vật tư được chọn -->
+                    <div class="row g-3 picker-common">
+                        <div class="col-md-4">
+                            <label class="form-label" for="createProject">Dự án <span class="text-danger">*</span></label>
                             <select class="form-select" id="createProject" required>
                                 <option value="">Chọn dự án</option>
                             </select>
                         </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label">Tháng (theo đơn hàng)</label>
-                            <div class="form-control-plaintext fw-semibold" id="createMonthText">-</div>
-                        </div>
-
                         <div class="col-md-4">
-                            <label class="form-label" for="createQuantity">Số lượng</label>
-                            <input type="number" class="form-control" id="createQuantity" min="1" step="1" value="1" required>
-                        </div>
-
-                        <div class="col-md-4">
-                            <label class="form-label" for="createUnitPrice">Đơn giá</label>
-                            <input type="number" class="form-control" id="createUnitPrice" min="0" step="0.01" value="0" required>
-                        </div>
-
-                        <div class="col-md-4">
-                            <label class="form-label">Tổng</label>
-                            <div class="form-control-plaintext fw-bold" id="createTotal">0</div>
-                        </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label" for="createRequester">Người yêu cầu</label>
+                            <label class="form-label" for="createRequester">Người yêu cầu <span class="text-danger">*</span></label>
                             <select class="form-select" id="createRequester" required>
                                 <option value="">Chọn người yêu cầu</option>
                             </select>
                         </div>
-
-                        <div class="col-md-6">
-                            <label class="form-label" for="createRequestDate">Ngày yêu cầu</label>
+                        <div class="col-md-2">
+                            <label class="form-label" for="createRequestDate">Ngày yêu cầu <span class="text-danger">*</span></label>
                             <input type="date" class="form-control" id="createRequestDate" required>
                         </div>
+                        <div class="col-md-2">
+                            <label class="form-label">Tháng (theo đơn)</label>
+                            <div class="form-control-plaintext fw-semibold" id="createMonthText">-</div>
+                        </div>
+                    </div>
+
+                    <!-- Tìm vật tư -->
+                    <div class="picker-toolbar">
+                        <div class="search-box">
+                            <i class="bi bi-search"></i>
+                            <input type="text" id="pickerSearch" placeholder="Tìm tên, mã, mô tả..." autocomplete="off"
+                                aria-label="Tìm vật tư trong kho">
+                        </div>
+                        <label class="picker-only-selected">
+                            <input type="checkbox" class="form-check-input" id="pickerOnlySelected">
+                            Chỉ hiện vật tư đã chọn
+                        </label>
+                    </div>
+
+                    <!-- Danh sách vật tư trong kho -->
+                    <div class="table-responsive picker-table-wrap">
+                        <table class="table align-middle picker-table">
+                            <thead>
+                                <tr>
+                                    <th class="picker-col-check">
+                                        <input type="checkbox" class="form-check-input" id="pickerCheckAll"
+                                            aria-label="Chọn tất cả vật tư trong trang">
+                                    </th>
+                                    <th>Hình ảnh</th>
+                                    <th>Tên sản phẩm</th>
+                                    <th>Mô tả</th>
+                                    <th>QCode/XCode</th>
+                                    <th class="text-end">Tồn kho</th>
+                                    <th class="text-end">Đơn giá</th>
+                                    <th>Số lượng</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pickerTable">
+                                <!-- Render by JS -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="picker-pagination">
+                        <span id="pickerPageInfo" class="text-muted small"></span>
+                        <ul class="pagination pagination-sm mb-0" id="pickerPagination"></ul>
                     </div>
                 </div>
 
-                <div class="modal-footer">
+                <div class="modal-footer picker-footer">
+                    <div class="picker-selected-summary" id="pickerSummary">Chưa chọn vật tư nào</div>
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
-                    <button type="submit" class="btn btn-primary" id="createOrderSubmit">
-                        <i class="bi bi-check-lg"></i> Thêm vào đơn
+                    <button type="submit" class="btn btn-primary" id="createOrderSubmit" disabled>
+                        <i class="bi bi-check-lg"></i> <span id="createOrderSubmitText">Thêm vào đơn</span>
                     </button>
                 </div>
             </form>

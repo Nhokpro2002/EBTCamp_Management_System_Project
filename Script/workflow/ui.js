@@ -256,11 +256,13 @@ export function setActiveZoomButton(level) {
 // =====================================================
 // Create Task Modal
 // =====================================================
-export function openTaskModal(stageName, minStartDate) {
+export function openTaskModal(stageName) {
     document.getElementById("stage-name").value = stageName;
     document.getElementById("task-name").value = "";
-    document.getElementById("start-date").value = "";
-    document.getElementById("start-date").min = minStartDate;
+    // Người dùng tự chọn ngày bắt đầu, không giới hạn theo task trước trong stage
+    const startDate = document.getElementById("start-date");
+    startDate.value = "";
+    startDate.removeAttribute("min");
     document.getElementById("duration").value = "";
 
     taskModal.classList.add("open");

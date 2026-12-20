@@ -113,6 +113,20 @@ export async function findItemByCode(code) {
     return items[0] ?? null;
 }
 
+/**
+ * Các dòng đặt hàng (Order_Items) của vật tư: theo relation inventory_item, hoặc theo code
+ * (dòng cũ / dòng không gắn relation). Kèm expand order (tháng, năm) và project.
+ * @returns {Promise<Object[]>}
+ */
+export function loadOrderItemsOfItem(item) {
+    const conditions = [`inventory_item = ${api.quoteFilterValue(item.id)}`];
+    if (item.code) conditions.push(`code = ${api.quoteFilterValue(item.code)}`);
+    return api.getAllRecords("Order_Items", {
+        filter: conditions.join(" || "),
+        expand: "order,project"
+    });
+}
+
 // =====================================================
 // GHI DỮ LIỆU
 // =====================================================

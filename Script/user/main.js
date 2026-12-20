@@ -28,6 +28,5 @@ function initProfilePage() {
 
     ui.renderProfileHeader(state.user);
     ui.renderAbout(state.user);
-    ui.renderPositionOptions(state.user);
     events.bindProfileEvents();
 }

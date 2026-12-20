@@ -123,38 +123,8 @@ export function renderAbout(user) {
     setText("vh-code", user?.vh_code);
     setText("full-name", user?.employee_name || user?.name);
     setText("email", user?.email);
-    setText("phone", user?.phone);
+    setText("phone", user?.phone_number || user?.phone);
     setText("department", user?.department);
-}
-
-// =====================================================
-// PROFILE: Position
-// =====================================================
-
-/**
- * Các role có thể chọn + role đang có (kể cả tên cũ không còn trong danh sách).
- */
-export function renderPositionOptions(user) {
-    const selected = service.getPositions(user);
-    const options = [...new Set([...service.POSITION_OPTIONS, ...selected])];
-
-    document.getElementById("position-options").innerHTML = options.map(position => `
-        <label class="position-option">
-            <input type="checkbox" name="position" value="${escapeHtml(position)}"
-                ${selected.includes(position) ? "checked" : ""}>
-            <span><i class="bi bi-check-lg" aria-hidden="true"></i>${escapeHtml(position)}</span>
-        </label>`).join("");
-}
-
-export function getSelectedPositions() {
-    return [...document.querySelectorAll('#position-options input[name="position"]:checked')]
-        .map(input => input.value);
-}
-
-export function setPositionFormState({ isDirty, isValid }) {
-    document.getElementById("savePositionBtn").disabled = !isDirty || !isValid;
-    document.getElementById("resetPositionBtn").disabled = !isDirty;
-    document.getElementById("position-hint").classList.toggle("is-error", !isValid);
 }
 
 // =====================================================

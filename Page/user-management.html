@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <script src="../Script/auth/auth.js"></script>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Quản lý người dùng</title>
+
+    <!-- Bootstrap -->
+    <link href="../Libs/Bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <script src="../Libs/Bootstrap/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Bootstrap Icons -->
+    <link href="../Libs/BootstrapIcon/bootstrap-icons.css" rel="stylesheet">
+
+    <!-- Sweet Alert 2 -->
+    <link href="../Libs/SweetAlert2/sweetalert2.min.css" rel="stylesheet">
+    <script src="../Libs/SweetAlert2/sweetalert2.min.js"></script>
+
+    <!-- JQuery -->
+    <script src="../Libs/JQuery/jquery-4.0.0.min.js"></script>
+
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="../CSS/order.css">
+    <link rel="stylesheet" href="../CSS/report-navigation.css">
+    <link rel="stylesheet" href="../CSS/user-management.css">
+</head>
+
+<body>
+
+    <div class="wrapper">
+
+        <!-- ===========================
+                SIDEBAR
+        ============================ -->
+
+        <aside class="sidebar">
+            <div class="logo sidebar-brand">
+                <span class="brand-mark"><img src="../Image/LG-Symbol.png" alt=""></span><span class="brand-text"><strong>LG Display</strong><small>Assembly Room Management</small></span>
+            </div>
+
+            <ul class="menu">
+                <li><a href="dashboard.html"><i class="bi bi-grid"></i> Tổng quan</a></li>
+                <li>
+                    <details class="menu-report menu-inventory">
+                        <summary><i class="bi bi-box"></i> Kho vật tư <i class="bi bi-chevron-down report-chevron"></i></summary>
+                        <ul class="report-submenu">
+                            <li><a href="stock-import.html"><i class="bi bi-box-arrow-in-down"></i> Nhập kho</a></li>
+                            <li><a href="stock-export.html"><i class="bi bi-box-arrow-up"></i> Xuất kho</a></li>
+                            <li><a href="inventory.html"><i class="bi bi-archive"></i> Lưu kho</a></li>
+                        </ul>
+                    </details>
+                </li>
+                <li>
+                    <details class="menu-report menu-order">
+                        <summary><i class="bi bi-receipt"></i> Đơn hàng <i class="bi bi-chevron-down report-chevron"></i></summary>
+                        <ul class="report-submenu">
+                            <li><a href="order.html"><i class="bi bi-cart-plus"></i> Tạo đơn hàng</a></li>
+                            <li><a href="order-tracking.html"><i class="bi bi-clipboard-data"></i> Theo dõi đơn hàng</a></li>
+                            <li><a href="purchase-history.html"><i class="bi bi-clock-history"></i> Lịch sử mua hàng</a></li>
+                            <li><a href="price-list.html"><i class="bi bi-tags"></i> Bảng giá</a></li>
+                        </ul>
+                    </details>
+                </li>
+                <li><a href="project.html"><i class="bi bi-kanban"></i> Dự án</a></li>
+                <li>
+                    <a href="notification.html">
+                        <span class="notification-icon">
+                            <i class="bi bi-bell"></i>
+                            <span id="badge-count" class="badge rounded-pill bg-danger text-white d-none">0</span>
+                        </span>
+                        Thông báo
+                    </a>
+                </li>
+                <li>
+                    <details class="menu-report">
+                        <summary><i class="bi bi-file-earmark-text"></i> Báo cáo <i class="bi bi-chevron-down report-chevron"></i></summary>
+                        <ul class="report-submenu">
+                            <li><a href="daily-report.html"><i class="bi bi-calendar-day"></i> Báo cáo ngày</a></li>
+                            <li><span class="report-submenu-disabled">Báo cáo tuần <small>Sắp có</small></span></li>
+                        </ul>
+                    </details>
+                </li>
+                <li class="menu-role-only" data-requires-role="part leader" hidden><a href="user-management.html" aria-current="page"><i class="bi bi-people"></i> Quản lý người dùng</a></li>
+                <li><a href="#"><i class="bi bi-gear"></i> Cài đặt</a></li>
+            </ul>
+
+            <a class="sidebar-user sidebar-user-link" href="user.html" aria-label="Mở hồ sơ cá nhân">
+                <img class="sidebar-user-avatar" src="../Image/LG-Symbol.png" alt="Ảnh đại diện">
+                <span class="user-info">
+                    <h6 class="user-name">Người dùng</h6>
+                    <small class="user-role">Hồ sơ</small>
+                </span>
+            </a>
+        </aside>
+
+        <!-- ===========================
+                CONTENT
+        ============================ -->
+        <main class="content">
+            <!-- Header -->
+            <header class="topbar">
+                <div>
+                    <p class="breadcrumb-text">Quản trị <i class="bi bi-chevron-right"></i> Quản lý người dùng</p>
+                    <h2>Quản lý người dùng</h2>
+                    <p class="topbar-subtitle">Thông tin cá nhân của mọi người dùng và cấp chức vụ (role). Chỉ Part Leader truy cập được.</p>
+                </div>
+            </header>
+
+            <!-- Đang kiểm tra quyền -->
+            <section class="um-state" id="umChecking">
+                <span class="spinner-border text-primary" aria-hidden="true"></span>
+                <span>Đang kiểm tra quyền truy cập...</span>
+            </section>
+
+            <!-- Không có quyền -->
+            <section class="um-state um-denied" id="umDenied" hidden>
+                <i class="bi bi-shield-lock" aria-hidden="true"></i>
+                <h3>Bạn không có quyền truy cập trang này</h3>
+                <p>Trang Quản lý người dùng chỉ dành cho <b>Part Leader</b>.</p>
+                <a href="dashboard.html" class="btn btn-primary"><i class="bi bi-house"></i> Về trang Tổng quan</a>
+            </section>
+
+            <div id="umWorkspace" hidden>
+                <!-- Thống kê -->
+                <section class="tracking-stats" aria-label="Thống kê người dùng">
+                    <article class="tracking-stat">
+                        <span class="tracking-stat-icon is-blue"><i class="bi bi-people"></i></span>
+                        <div>
+                            <span class="tracking-stat-label">Người dùng</span>
+                            <strong class="tracking-stat-value" id="statUserCount">0</strong>
+                        </div>
+                    </article>
+                    <article class="tracking-stat">
+                        <span class="tracking-stat-icon is-amber"><i class="bi bi-person-exclamation"></i></span>
+                        <div>
+                            <span class="tracking-stat-label">Chưa có chức vụ</span>
+                            <strong class="tracking-stat-value" id="statNoRole">0</strong>
+                        </div>
+                    </article>
+                    <article class="tracking-stat">
+                        <span class="tracking-stat-icon is-green"><i class="bi bi-person-badge"></i></span>
+                        <div>
+                            <span class="tracking-stat-label">Part Leader</span>
+                            <strong class="tracking-stat-value" id="statPartLeader">0</strong>
+                        </div>
+                    </article>
+                    <article class="tracking-stat">
+                        <span class="tracking-stat-icon is-red"><i class="bi bi-building"></i></span>
+                        <div>
+                            <span class="tracking-stat-label">Bộ phận</span>
+                            <strong class="tracking-stat-value" id="statDepartment">0</strong>
+                        </div>
+                    </article>
+                </section>
+
+                <div class="order-card">
+                    <!-- TOOLBAR / FILTER -->
+                    <section class="toolbar">
+                        <div class="toolbar-left">
+                            <div class="search-box">
+                                <i class="bi bi-search"></i>
+                                <input type="text" id="umSearch" placeholder="Tìm mã NV, họ tên, email, SĐT..." aria-label="Tìm người dùng">
+                            </div>
+
+                            <select id="umDepartmentFilter" class="form-select" aria-label="Lọc theo bộ phận">
+                                <option value="">Tất cả bộ phận</option>
+                            </select>
+
+                            <select id="umRoleFilter" class="form-select" aria-label="Lọc theo chức vụ">
+                                <option value="">Tất cả chức vụ</option>
+                            </select>
+                        </div>
+
+                        <button type="button" class="btn btn-light btn-reset-filter" id="resetFilters">
+                            <i class="bi bi-arrow-counterclockwise"></i> Xóa lọc
+                        </button>
+                    </section>
+
+                    <!-- TABLE -->
+                    <section class="table-card">
+                        <div class="table-responsive">
+                            <table class="table align-middle order-table order-table-readonly um-table">
+                                <thead>
+                                    <tr>
+                                        <th>Người dùng</th>
+                                        <th>Mã nhân viên</th>
+                                        <th>VH Code</th>
+                                        <th>Email</th>
+                                        <th>Số điện thoại</th>
+                                        <th>Bộ phận</th>
+                                        <th>Chức vụ</th>
+                                        <th>Ngày tạo</th>
+                                        <th class="text-end">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="umTable">
+                                    <!-- Render by JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <div class="table-footer">
+                        <span id="pageInfo" class="text-muted small"></span>
+                        <nav aria-label="Phân trang người dùng">
+                            <ul class="pagination pagination-sm mb-0" id="pagination">
+                            </ul>
+                        </nav>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+
+    </div>
+
+    <!-- =======================
+            MODAL CẤP ROLE
+    ======================== -->
+    <div class="modal fade" id="roleModal" tabindex="-1" aria-labelledby="roleModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <form class="modal-content" id="roleForm" novalidate>
+                <div class="modal-header">
+                    <h5 class="modal-title" id="roleModalTitle">Thông tin người dùng</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+
+                <div class="modal-body">
+                    <div class="um-profile" id="roleUserInfo">
+                        <!-- Render by JS -->
+                    </div>
+
+                    <div class="um-role-section">
+                        <h6 class="um-role-title"><i class="bi bi-person-badge"></i> Cấp chức vụ (role)</h6>
+                        <p class="um-role-hint" id="roleHint">Chọn một hoặc nhiều chức vụ. Thông báo issue và quyền duyệt task dựa theo các chức vụ này.</p>
+                        <div class="um-role-options" id="roleOptions" role="group" aria-label="Chức vụ">
+                            <!-- Render by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn btn-primary" id="roleSubmit" disabled>
+                        <i class="bi bi-check-lg"></i> Lưu chức vụ
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+</body>
+
+<script type="module" src="../Script/user-management/main.js"></script>
+<script type="module" src="../Script/user/main.js"></script>
+
+</html>
